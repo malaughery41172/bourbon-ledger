@@ -126,7 +126,7 @@ input[type=range]{accent-color:var(--amber);width:100%}
 </head>
 <body>
 <header><div class="wrap">
-  <div class="top"><h1>🥃 Bourbon <span>Ledger</span></h1><div class="stamp" id="stamp">build v4 · 2026-12-11</div></div>
+  <div class="top"><h1>🥃 Bourbon <span>Ledger</span></h1><div class="stamp" id="stamp">build v5 · 2026-12-12</div></div>
   <div class="tabs">
     <button class="on" data-tab="shelf">My Collection</button>
     <button data-tab="finished">Finished</button>
@@ -148,7 +148,8 @@ input[type=range]{accent-color:var(--amber);width:100%}
   <section class="page" id="pg-finished"><div class="count" id="finCount"></div><input class="search" id="fq" type="search" placeholder="Search finished bottles…" style="width:100%;margin:4px 0 6px"><div id="finList"></div></section>
   <section class="page set" id="pg-settings">
     <h3>Claude API key</h3>
-    <p>Used only for photo identification. Stored on this device only, and sent only to Anthropic.</p>
+    <p>Used for research and photo identification. Stored on this device only, and sent only to Anthropic.</p>
+    <p><a href="https://platform.claude.com/settings/keys" target="_blank" rel="noopener" style="color:var(--amber2)">Get a key at platform.claude.com →</a> &nbsp; <a href="https://platform.claude.com/settings/billing" target="_blank" rel="noopener" style="color:var(--amber2)">Add credit →</a></p>
     <label class="f"><input id="sKey" type="password" placeholder="sk-ant-..." autocomplete="off"></label>
     <div class="btnrow"><button class="btn" id="sKeyShow">Show</button><button class="btn pri" id="sKeySave">Save key</button><button class="btn" id="sKeyTest">Test</button></div>
     <div class="status" id="sKeyStatus"></div>
@@ -185,7 +186,7 @@ input[type=range]{accent-color:var(--amber);width:100%}
 
 <script>
 'use strict';
-const BUILD = 'build v4 · 2026-12-11';
+const BUILD = 'build v5 · 2026-12-12';
 const TYPES = ['Bourbon','Wheated Bourbon','Rye','Tennessee Whiskey','American Whiskey','American Single Malt','Scotch','Irish','Japanese','Canadian','Other'];
 const $ = s => document.querySelector(s);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -452,7 +453,7 @@ After researching, output your answer as a single JSON object in a \`\`\`json co
     if (!/web.?search|tool/i.test(e.message)) throw e;
     // web search disabled for this API org: fall back to built-in knowledge
     const r = await identifyText([name]);
-    return { bottles: r, alternatives: [], note: 'Web search is turned off for this API key (enable it at console.anthropic.com > Settings > Privacy). Used built-in knowledge instead.' };
+    return { bottles: r, alternatives: [], note: 'Web search is turned off for this API key (enable it at platform.claude.com > Settings). Used built-in knowledge instead.' };
   }
 }
 async function matchEmpties(dataUrl) {
