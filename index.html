@@ -116,6 +116,7 @@ input[type=range]{accent-color:var(--amber);width:100%}
 .set h3{font-size:14px;margin:18px 0 6px;color:var(--amber2)}
 .set p{color:var(--mut);font-size:13px;margin:4px 0 8px}
 .hint{font-size:12px;color:var(--mut)}
+.upd{position:fixed;left:12px;right:12px;top:calc(10px + env(safe-area-inset-top));z-index:70;background:#3a2a12;border:1px solid var(--amber);border-radius:12px;padding:10px 12px;display:flex;align-items:center;justify-content:space-between;gap:10px;font-weight:600;box-shadow:0 8px 30px #000a}
 .about{font-size:13px;line-height:1.45;margin:8px 0 4px;color:#e2d3bf}
 .srcs{font-size:11.5px;color:var(--mut);margin-bottom:4px}
 .srcs a{color:var(--amber2)}
@@ -127,7 +128,7 @@ input[type=range]{accent-color:var(--amber);width:100%}
 </head>
 <body>
 <header><div class="wrap">
-  <div class="top"><h1>🥃 Bourbon <span>Ledger</span></h1><div class="stamp" id="stamp">build v6 · 2026-12-12</div></div>
+  <div class="top"><h1>🥃 Bourbon <span>Ledger</span></h1><div class="stamp" id="stamp">build v7 · 2026-12-12</div></div>
   <div class="tabs">
     <button class="on" data-tab="shelf">My Collection</button>
     <button data-tab="finished">Finished</button>
@@ -175,19 +176,23 @@ input[type=range]{accent-color:var(--amber);width:100%}
       <label class="btn" style="text-align:center">Restore backup / import CSV<input type="file" id="bkIn" accept=".json,.csv,application/json,text/csv" hidden></label>
     </div>
     <div class="status" id="bkStatus"></div>
+    <h3>App version</h3>
+    <p id="verInfo"></p>
+    <div class="btnrow"><button class="btn" id="updCheck">Check for updates</button></div>
     <h3>Danger zone</h3>
     <div class="btnrow"><button class="btn red" id="wipe">Erase all data on this device</button></div>
   </section>
 </main>
 
 <div class="bar" id="bar"><div class="wrap" id="barInner"></div></div>
+<div class="upd" id="upd" style="display:none">A new version is ready. <button class="btn pri" id="updGo">Update now</button></div>
 <div class="toast" id="toast"><span id="toastMsg"></span><button id="toastUndo">UNDO</button></div>
 <div class="sheetbg" id="sheetbg"></div>
 <div class="sheet" id="sheet"></div>
 
 <script>
 'use strict';
-const BUILD = 'build v6 · 2026-12-12';
+const BUILD = 'build v7 · 2026-12-12';
 const TYPES = ['Bourbon','Wheated Bourbon','Rye','Tennessee Whiskey','American Whiskey','American Single Malt','Scotch','Irish','Japanese','Canadian','Other'];
 const $ = s => document.querySelector(s);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -747,6 +752,7 @@ function detailSheet(id) {
 /* ---------- settings / backup ---------- */
 function renderSettings() {
   $('#sLastErr').textContent = S.lastError ? 'Last API error: ' + S.lastError : '';
+  $('#verInfo').textContent = 'You are on ' + BUILD + '.';
   $('#sKey').value = S.apiKey; $('#sModel').value = S.model; $('#sLocs').value = S.locations.join(', ');
   const d = S.lastBackup ? Math.floor((Date.now() - S.lastBackup) / 864e5) : null;
   $('#bkInfo').textContent = `${bottles.length} records stored on this device. ` + (d === null ? 'Never backed up.' : `Last backup ${d === 0 ? 'today' : d + ' day' + (d === 1 ? '' : 's') + ' ago'}.`);
@@ -854,7 +860,25 @@ $('#wipe').onclick = async () => { if (!confirm('Erase every bottle on this devi
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
   render();
 })();
-if ('serviceWorker' in navigator && location.protocol === 'https:') window.addEventListener('load', () => navigator.serviceWorker.register('sw.js'));
+if ('serviceWorker' in navigator && location.protocol === 'https:') window.addEventListener('load', () => navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }));
+async function checkUpdate(manual) {
+  try {
+    const t = await (await fetch('index.html?v=' + Date.now(), { cache: 'no-store' })).text();
+    const m = t.match(/const BUILD = '([^']+)'/);
+    if (m && m[1] !== BUILD) { $('#upd').style.display = 'flex'; return true; }
+    if (manual) toast('You have the latest version (' + BUILD + ')');
+  } catch (e) { if (manual) toast('Could not check for updates (offline?)'); }
+  return false;
+}
+async function applyUpdate() {
+  try { const regs = navigator.serviceWorker ? await navigator.serviceWorker.getRegistrations() : []; await Promise.all(regs.map(r => r.update().catch(() => {})));
+    if (window.caches) { const ks = await caches.keys(); await Promise.all(ks.map(k => caches.delete(k))); } } catch (e) {}
+  location.replace(location.pathname + '?u=' + Date.now());
+}
+$('#updGo').onclick = applyUpdate;
+$('#updCheck').onclick = async () => { if (await checkUpdate(true)) applyUpdate(); };
+setTimeout(checkUpdate, 1500);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkUpdate(); });
 </script>
 </body>
 </html>
