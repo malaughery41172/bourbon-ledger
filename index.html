@@ -90,6 +90,9 @@ textarea{min-height:60px;resize:vertical}
 .qty{display:flex;align-items:center;gap:4px}
 .qty button{width:30px;height:30px;border-radius:8px;border:1px solid var(--line);background:var(--card2);font-weight:800}
 .qty span{min-width:22px;text-align:center;font-weight:700}
+.qty button{width:40px;height:40px;font-size:18px}
+.qin{width:64px;height:40px;text-align:center;font-weight:700;font-size:17px;background:var(--card);border:1px solid var(--line);border-radius:9px;color:var(--fg)}
+.f>span{font-size:12px;color:var(--mut)}
 .more{font-size:12.5px;color:var(--amber2);background:none;border:0;padding:4px 0;cursor:pointer}
 .bigpick{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .bigpick label{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:18px 8px;border:1px dashed var(--amber);border-radius:var(--r);background:#24190f;cursor:pointer;font-weight:700;text-align:center}
@@ -115,7 +118,7 @@ input[type=range]{accent-color:var(--amber);width:100%}
 </head>
 <body>
 <header><div class="wrap">
-  <div class="top"><h1>🥃 Bourbon <span>Ledger</span></h1><div class="stamp" id="stamp">build v1 · 2026-12-11</div></div>
+  <div class="top"><h1>🥃 Bourbon <span>Ledger</span></h1><div class="stamp" id="stamp">build v2 · 2026-12-11</div></div>
   <div class="tabs">
     <button class="on" data-tab="shelf">Shelf</button>
     <button data-tab="finished">Finished</button>
@@ -172,7 +175,7 @@ input[type=range]{accent-color:var(--amber);width:100%}
 
 <script>
 'use strict';
-const BUILD = 'build v1 · 2026-12-11';
+const BUILD = 'build v2 · 2026-12-11';
 const TYPES = ['Bourbon','Wheated Bourbon','Rye','Tennessee Whiskey','American Whiskey','American Single Malt','Scotch','Irish','Japanese','Canadian','Other'];
 const $ = s => document.querySelector(s);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -215,6 +218,7 @@ let tab = 'shelf', filter = '', selectMode = false, selected = new Set(), openSe
 
 /* ---------- rendering ---------- */
 const active = () => bottles.filter(b => !b.archived);
+function sameKey(b) { return [b.name, b.distillery, b.batch].join('|').toLowerCase(); }
 function stackKey(b) { return [b.name, b.distillery, b.status, b.location, b.batch].join('|').toLowerCase(); }
 function matches(b, q) { return !q || [b.name, b.distillery, b.type, b.location, b.notes, b.batch, b.mashBill, b.age].join(' ').toLowerCase().includes(q); }
 
@@ -472,8 +476,9 @@ function renderPending() {
     return `<div class="card ${p.on ? '' : 'off'}" data-pi="${i}">
       <div class="cardtop"><input type="checkbox" class="chk" data-pon="${i}" ${p.on ? 'checked' : ''}>
         <div class="nm">${esc(d.name || 'Unknown')}${conf}<div class="sub">${esc([d.distillery, d.proof ? d.proof + ' pf' : '', d.age, d.sealed === false ? 'open' : 'sealed'].filter(Boolean).join(' · '))}</div>${dupNote(d)}</div>
-        <div class="qty"><button data-q="${i}|-1">−</button><span>${p.qty}</span><button data-q="${i}|1">+</button></div></div>
+        </div>
       <div class="grid" style="margin-top:8px">
+        <div class="f full"><span>Quantity</span><div class="qty"><button data-q="${i}|-1">−</button><input class="qin" type="number" inputmode="numeric" min="1" max="99" data-pqty="${i}" value="${p.qty}"><button data-q="${i}|1">+</button></div></div>
         <label class="f">Price paid (each)<input inputmode="decimal" data-pf="${i}|price" value="${p.price != null ? p.price : ''}" placeholder="${d.msrp ? 'MSRP ~$' + Math.round(d.msrp) : '$'}"></label>
         <label class="f">Status<select data-pf="${i}|status"><option value="sealed" ${d.sealed !== false ? 'selected' : ''}>Sealed</option><option value="open" ${d.sealed === false ? 'selected' : ''}>Open</option></select></label>
       </div>
@@ -550,10 +555,11 @@ function renderEmpties() {
 function detailSheet(id) {
   const b = bottles.find(x => x.id === id); if (!b) return;
   const locs = [...new Set([...S.locations, b.location].filter(Boolean))];
-  const copies = active().filter(x => stackKey(x) === stackKey(b)).length;
+  const same = active().filter(x => sameKey(x) === sameKey(b)), copies = same.length;
+  const nOpen = same.filter(x => x.status === 'open').length, qtyNote = copies > 1 ? ` (${nOpen} open, ${copies - nOpen} sealed)` : '';
   openSheet(`<h2>${esc(b.name)}<button class="x" data-close>×</button></h2>
     ${b.photo ? `<img class="prev" src="${b.photo}">` : ''}
-    ${copies > 1 ? `<div class="hint">Editing 1 of ${copies} identical bottles.</div>` : ''}
+    ${b.archived ? '' : `<div class="card"><div class="f"><span>Quantity on shelf${qtyNote}</span><div class="qty" style="margin-top:4px"><button data-dq="-1">−</button><input class="qin" type="number" inputmode="numeric" min="1" max="99" id="dQty" value="${copies}"><button data-dq="1">+</button></div></div></div>`}
     <div class="grid" id="dForm">
       <label class="f full">Name<input data-d="name" value="${esc(b.name)}"></label>
       <label class="f">Distillery<input data-d="distillery" value="${esc(b.distillery)}"></label>
@@ -579,6 +585,7 @@ function detailSheet(id) {
   let rating = b.rating;
   $('#dStars').onclick = e => { const s = e.target.dataset.star; if (!s) return; rating = +s === rating ? 0 : +s; document.querySelectorAll('#dStars button').forEach(x => x.classList.toggle('on', +x.dataset.star <= rating)); };
   $('#sheet').querySelector('[data-d=fill]').oninput = e => { $('#dFillV').textContent = e.target.value + '%'; };
+  if ($('#dQty')) $('#sheet').querySelectorAll('[data-dq]').forEach(x => x.onclick = () => { const q = $('#dQty'); q.value = Math.max(1, Math.min(99, (+q.value || 1) + +x.dataset.dq)); });
   $('#dSave').onclick = async () => {
     const u = { ...b, rating };
     document.querySelectorAll('#dForm [data-d]').forEach(el => { u[el.dataset.d] = el.value; });
@@ -587,8 +594,23 @@ function detailSheet(id) {
     if (u.fill < 100 && u.status === 'sealed') u.status = 'open';
     const kill = !b.archived && u.fill <= 0;
     if (u.location && !S.locations.includes(u.location)) { S.locations.push(u.location); saveS(); }
+    // descriptive details go to every copy of this bottle; price/date/location to its identical stack; status/fill stay per bottle
+    const DESC = ['name', 'distillery', 'type', 'proof', 'age', 'mashBill', 'batch', 'rating', 'notes'], LOGI = ['price', 'purchaseDate', 'location'];
+    const others = b.archived ? [] : active().filter(x => x.id !== b.id && sameKey(x) === sameKey(b));
+    const share = x => { const o = { ...x }; DESC.forEach(k => o[k] = u[k]); if (stackKey(x) === stackKey(b)) LOGI.forEach(k => o[k] = u[k]); return o; };
+    const want = $('#dQty') ? Math.max(1, Math.min(99, Math.round(num($('#dQty').value) || 1))) : 0;
+    let copies = others.map(share);
+    let added = 0, removed = 0;
+    if (want) {
+      const have = copies.length + 1;
+      if (want > have) for (let k = have; k < want; k++) { copies.push(normalize({ ...u, id: uid(), status: 'sealed', fill: 100, openedAt: null, addedAt: Date.now() })); added++; }
+      if (want < have) { copies.sort((a, c) => (a.status === 'sealed' ? 0 : 1) - (c.status === 'sealed' ? 0 : 1) || c.fill - a.fill); const drop = copies.splice(0, have - want); removed = drop.length; for (const x of drop) await deleteBottle(x.id); }
+    }
+    for (const x of copies) { const i = bottles.findIndex(y => y.id === x.id); if (i < 0) bottles.push(x); else bottles[i] = x; }
+    await saveBottles(copies);
     if (kill) { u.fill = 1; await putBottle(u); closeSheet(); return emptyBottles([u.id]); }
-    await putBottle(u); closeSheet(); render(); toast('Saved');
+    await putBottle(u); closeSheet(); render();
+    toast(added ? `Saved · added ${added} bottle${added > 1 ? 's' : ''}` : removed ? `Saved · removed ${removed} bottle${removed > 1 ? 's' : ''}` : 'Saved');
   };
   if ($('#dEmpty')) $('#dEmpty').onclick = () => { closeSheet(); emptyBottles([id]); };
   if ($('#dRestore')) $('#dRestore').onclick = async () => { const u = { ...b, archived: false, finishedAt: null, fill: Math.max(b.fill, 10) }; await putBottle(u); closeSheet(); render(); toast('Back on the shelf'); };
@@ -664,6 +686,7 @@ document.addEventListener('change', e => {
   if (d.sel) { e.target.checked ? selected.add(d.sel) : selected.delete(d.sel); renderBar(); }
   if (d.pon) { pending[+d.pon].on = e.target.checked; renderPending(); }
   if (d.eon) { emptyMatches[+d.eon].on = e.target.checked; renderEmpties(); }
+  if (d.pqty) { pending[+d.pqty].qty = Math.max(1, Math.min(99, Math.round(num(e.target.value) || 1))); renderPending(); }
   if (d.pf) pendingField(d.pf, e.target.value);
 });
 document.addEventListener('input', e => { if (e.target.dataset.pf && e.target.tagName === 'INPUT') pendingField(e.target.dataset.pf, e.target.value, true); });
