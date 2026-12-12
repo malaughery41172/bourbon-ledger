@@ -1,0 +1,702 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Bourbon Ledger</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#16110c">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Bourbon Ledger">
+<link rel="apple-touch-icon" href="icons/icon-192x192.png">
+<meta name="mobile-web-app-capable" content="yes">
+<style>
+:root{--bg:#16110c;--card:#221a12;--card2:#2c2218;--line:#3a2d20;--fg:#f3e9dc;--mut:#a8977f;--amber:#d9902f;--amber2:#f0b35a;--red:#c8473a;--green:#5f9b52;--r:14px}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+body{padding-bottom:calc(96px + env(safe-area-inset-bottom))}
+button,input,select,textarea{font:inherit;color:inherit}
+.wrap{max-width:760px;margin:0 auto;padding:0 12px}
+header{position:sticky;top:0;z-index:20;background:var(--bg);padding:calc(8px + env(safe-area-inset-top)) 0 6px;border-bottom:1px solid var(--line)}
+.top{display:flex;align-items:center;gap:8px}
+h1{font-size:20px;margin:0;flex:1;letter-spacing:.3px}
+h1 span{color:var(--amber)}
+.stamp{font-size:10px;color:var(--mut);opacity:.6}
+.tabs{display:flex;gap:4px;margin:8px 0 6px;background:var(--card);border-radius:10px;padding:3px}
+.tabs button{flex:1;border:0;background:none;padding:7px;border-radius:8px;color:var(--mut);font-weight:600}
+.tabs button.on{background:var(--card2);color:var(--amber2)}
+.stats{font-size:13px;color:var(--mut);display:flex;gap:12px;flex-wrap:wrap}
+.stats b{color:var(--fg)}
+.searchrow{display:flex;gap:6px;margin-top:8px}
+.search{flex:1;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px;outline:none}
+.search:focus{border-color:var(--amber)}
+.btn{border:1px solid var(--line);background:var(--card2);border-radius:10px;padding:9px 12px;font-weight:600;cursor:pointer}
+.btn.pri{background:var(--amber);border-color:var(--amber);color:#1b1108}
+.btn.red{background:var(--red);border-color:var(--red);color:#fff}
+.btn.ghost{background:none}
+.btn:disabled{opacity:.45}
+.chips{display:flex;gap:6px;overflow-x:auto;padding:8px 0 2px;scrollbar-width:none}
+.chip{flex:none;border:1px solid var(--line);background:none;border-radius:99px;padding:5px 11px;font-size:13px;color:var(--mut);cursor:pointer}
+.chip.on{border-color:var(--amber);color:var(--amber2);background:#2d2014}
+.count{font-size:13px;color:var(--mut);margin:8px 2px 4px}
+.sec{margin:10px 0}
+.sechead{display:flex;align-items:center;gap:8px;padding:9px 4px;cursor:pointer;user-select:none;font-weight:700;border-bottom:1px solid var(--line)}
+.sechead .n{color:var(--mut);font-weight:500;font-size:13px}
+.sechead .car{margin-left:auto;color:var(--mut);transition:transform .15s}
+.sec.closed .car{transform:rotate(-90deg)}
+.sec.closed .secbody{display:none}
+.rowwrap{position:relative;overflow:hidden;border-radius:var(--r);margin:6px 0}
+.rowbg{position:absolute;inset:0;display:flex;justify-content:space-between;align-items:center;padding:0 18px;font-weight:700}
+.rowbg .l{color:var(--amber2)}.rowbg .r{color:#ff8b7e}
+.row{position:relative;display:flex;align-items:center;gap:10px;background:var(--card);padding:9px 10px;border-radius:var(--r);touch-action:pan-y;transition:transform .18s}
+.row.drag{transition:none}
+.thumb{width:44px;height:56px;border-radius:8px;background:var(--card2) center/cover no-repeat;flex:none;display:flex;align-items:center;justify-content:center;font-size:22px}
+.info{flex:1;min-width:0;cursor:pointer}
+.nm{font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sub{font-size:12.5px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pill{display:inline-block;font-size:11px;padding:1px 7px;border-radius:99px;border:1px solid var(--line);margin-right:4px;color:var(--mut)}
+.pill.open{border-color:var(--amber);color:var(--amber2)}
+.pill.x{border-color:#6b5a45;color:var(--fg)}
+.fill{height:4px;background:var(--card2);border-radius:3px;margin-top:5px;overflow:hidden;max-width:160px}
+.fill i{display:block;height:100%;background:linear-gradient(90deg,#a8641c,var(--amber2))}
+.act{flex:none;border:1px solid var(--line);background:var(--card2);border-radius:10px;padding:8px 10px;font-size:13px;font-weight:700;cursor:pointer;min-width:66px}
+.act.empty{border-color:#6e3029;color:#ff9c90}
+.act.opn{color:var(--amber2)}
+.chk{width:24px;height:24px;flex:none;accent-color:var(--amber)}
+.emptystate{text-align:center;color:var(--mut);padding:40px 20px}
+.emptystate b{color:var(--fg)}
+.bar{position:fixed;left:0;right:0;bottom:0;z-index:30;background:linear-gradient(transparent,var(--bg) 30%);padding:14px 12px calc(12px + env(safe-area-inset-bottom))}
+.bar .wrap{display:flex;gap:8px}
+.bar .btn{flex:1;padding:14px 8px;font-size:15px;border-radius:14px}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(92px + env(safe-area-inset-bottom));z-index:60;background:#3a2c1e;border:1px solid var(--amber);border-radius:12px;padding:10px 12px;display:none;align-items:center;gap:12px;max-width:92vw;box-shadow:0 8px 30px #0008}
+.toast.show{display:flex}
+.toast button{background:none;border:0;color:var(--amber2);font-weight:800;cursor:pointer}
+.sheetbg{position:fixed;inset:0;background:#000a;z-index:50;display:none}
+.sheetbg.show{display:block}
+.sheet{position:fixed;left:0;right:0;bottom:0;z-index:51;max-height:92vh;overflow:auto;background:var(--bg);border-top:1px solid var(--line);border-radius:18px 18px 0 0;padding:14px 14px calc(18px + env(safe-area-inset-bottom));display:none;max-width:760px;margin:0 auto}
+.sheet.show{display:block}
+.sheet h2{font-size:18px;margin:0 0 10px;display:flex;align-items:center}
+.sheet h2 .x{margin-left:auto;background:none;border:0;font-size:24px;color:var(--mut);cursor:pointer}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.grid .full{grid-column:1/-1}
+label.f{display:flex;flex-direction:column;font-size:12px;color:var(--mut);gap:3px}
+label.f input,label.f select,label.f textarea{background:var(--card);border:1px solid var(--line);border-radius:9px;padding:8px 9px;color:var(--fg);font-size:15px;width:100%}
+textarea{min-height:60px;resize:vertical}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:10px;margin:8px 0}
+.card.off{opacity:.45}
+.cardtop{display:flex;gap:8px;align-items:center}
+.cardtop .nm{flex:1;white-space:normal}
+.qty{display:flex;align-items:center;gap:4px}
+.qty button{width:30px;height:30px;border-radius:8px;border:1px solid var(--line);background:var(--card2);font-weight:800}
+.qty span{min-width:22px;text-align:center;font-weight:700}
+.more{font-size:12.5px;color:var(--amber2);background:none;border:0;padding:4px 0;cursor:pointer}
+.bigpick{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.bigpick label{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:18px 8px;border:1px dashed var(--amber);border-radius:var(--r);background:#24190f;cursor:pointer;font-weight:700;text-align:center}
+.bigpick label small{font-weight:400;color:var(--mut);font-size:12px}
+.bigpick input{display:none}
+.or{text-align:center;color:var(--mut);font-size:12px;margin:10px 0}
+.status{font-size:13px;color:var(--amber2);margin:10px 0;min-height:18px}
+.err{color:#ff9c90}
+.stars{display:flex;gap:2px}
+.stars button{background:none;border:0;font-size:24px;color:#5b4a36;padding:0 2px;cursor:pointer}
+.stars button.on{color:var(--amber2)}
+input[type=range]{accent-color:var(--amber);width:100%}
+.spin{display:inline-block;width:14px;height:14px;border:2px solid var(--amber);border-right-color:transparent;border-radius:50%;animation:sp .7s linear infinite;vertical-align:-2px;margin-right:6px}
+@keyframes sp{to{transform:rotate(360deg)}}
+.set h3{font-size:14px;margin:18px 0 6px;color:var(--amber2)}
+.set p{color:var(--mut);font-size:13px;margin:4px 0 8px}
+.hint{font-size:12px;color:var(--mut)}
+.page{display:none}.page.on{display:block}
+.prev{width:100%;max-height:160px;object-fit:contain;border-radius:10px;background:#000;margin-bottom:6px}
+.btnrow{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.btnrow .btn{flex:1}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+  <div class="top"><h1>🥃 Bourbon <span>Ledger</span></h1><div class="stamp" id="stamp">build v1 · 2026-12-11</div></div>
+  <div class="tabs">
+    <button class="on" data-tab="shelf">Shelf</button>
+    <button data-tab="finished">Finished</button>
+    <button data-tab="settings">Settings</button>
+  </div>
+  <div id="hdrShelf">
+    <div class="stats" id="stats"></div>
+    <div class="searchrow">
+      <input class="search" id="q" type="search" placeholder="Search name, distillery, shelf…" autocomplete="off">
+      <button class="btn" id="selBtn">Select</button>
+    </div>
+    <div class="chips" id="chips"></div>
+  </div>
+</div></header>
+
+<main class="wrap">
+  <section class="page on" id="pg-shelf"><div class="count" id="shelfCount"></div><div id="shelfList"></div></section>
+  <section class="page" id="pg-finished"><div class="count" id="finCount"></div><input class="search" id="fq" type="search" placeholder="Search finished bottles…" style="width:100%;margin:4px 0 6px"><div id="finList"></div></section>
+  <section class="page set" id="pg-settings">
+    <h3>Claude API key</h3>
+    <p>Used only for photo identification. Stored on this device only, and sent only to Anthropic.</p>
+    <label class="f"><input id="sKey" type="password" placeholder="sk-ant-..." autocomplete="off"></label>
+    <div class="btnrow"><button class="btn" id="sKeyShow">Show</button><button class="btn pri" id="sKeySave">Save key</button><button class="btn" id="sKeyTest">Test</button></div>
+    <div class="status" id="sKeyStatus"></div>
+    <h3>AI model</h3>
+    <label class="f"><select id="sModel">
+      <option value="claude-sonnet-5-5">Claude Sonnet 5.5 (best balance, recommended)</option>
+      <option value="claude-haiku-5-5">Claude Haiku 5.5 (cheapest, fastest)</option>
+      <option value="claude-opus-5-5">Claude Opus 5.5 (most accurate on hard labels)</option>
+    </select></label>
+    <h3>Storage locations</h3>
+    <p>Comma separated. Shown as quick filters and on the add screen.</p>
+    <label class="f"><input id="sLocs" placeholder="Bar cart, Basement shelf A, Bunker"></label>
+    <div class="btnrow"><button class="btn" id="sLocSave">Save locations</button></div>
+    <h3>Backup</h3>
+    <p id="bkInfo">Your collection is stored on this device. Back it up regularly.</p>
+    <div class="btnrow">
+      <button class="btn pri" id="bkJson">Back up (JSON)</button>
+      <button class="btn" id="bkCsv">Export spreadsheet (CSV)</button>
+    </div>
+    <div class="btnrow">
+      <label class="btn" style="text-align:center">Restore backup / import CSV<input type="file" id="bkIn" accept=".json,.csv,application/json,text/csv" hidden></label>
+    </div>
+    <div class="status" id="bkStatus"></div>
+    <h3>Danger zone</h3>
+    <div class="btnrow"><button class="btn red" id="wipe">Erase all data on this device</button></div>
+  </section>
+</main>
+
+<div class="bar" id="bar"><div class="wrap" id="barInner"></div></div>
+<div class="toast" id="toast"><span id="toastMsg"></span><button id="toastUndo">UNDO</button></div>
+<div class="sheetbg" id="sheetbg"></div>
+<div class="sheet" id="sheet"></div>
+
+<script>
+'use strict';
+const BUILD = 'build v1 · 2026-12-11';
+const TYPES = ['Bourbon','Wheated Bourbon','Rye','Tennessee Whiskey','American Whiskey','American Single Malt','Scotch','Irish','Japanese','Canadian','Other'];
+const $ = s => document.querySelector(s);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+const today = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); };
+const money = n => '$' + Math.round(n).toLocaleString();
+const num = v => { const n = parseFloat(String(v).replace(/[^0-9.]/g, '')); return isFinite(n) ? n : null; };
+
+/* ---------- storage (IndexedDB for bottles+photos, localStorage for settings) ---------- */
+let db, bottles = [];
+function idbOpen() {
+  return new Promise((res, rej) => {
+    const r = indexedDB.open('bourbon-ledger', 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('bottles', { keyPath: 'id' });
+    r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+  });
+}
+function idbTx(mode, fn) {
+  return new Promise((res, rej) => {
+    const tx = db.transaction('bottles', mode); const st = tx.objectStore('bottles');
+    const out = fn(st); tx.oncomplete = () => res(out && out.result); tx.onerror = () => rej(tx.error);
+  });
+}
+const idbAll = () => idbTx('readonly', st => st.getAll());
+function saveBottles(list) { return idbTx('readwrite', st => { list.forEach(b => st.put(b)); }); }
+function deleteBottle(id) { bottles = bottles.filter(b => b.id !== id); return idbTx('readwrite', st => st.delete(id)); }
+function putBottle(b) { const i = bottles.findIndex(x => x.id === b.id); if (i < 0) bottles.push(b); else bottles[i] = b; return saveBottles([b]); }
+
+const S = Object.assign({ apiKey: '', model: 'claude-sonnet-5-5', locations: [], lastLocation: '', lastBackup: 0 }, JSON.parse(localStorage.getItem('bl.settings') || '{}'));
+const saveS = () => localStorage.setItem('bl.settings', JSON.stringify(S));
+
+function normalize(b) {
+  return Object.assign({ id: uid(), name: 'Unknown bottle', distillery: '', type: 'Bourbon', proof: null, age: '', mashBill: '', batch: '',
+    price: null, msrp: null, purchaseDate: today(), location: '', status: 'sealed', fill: 100, rating: 0, notes: '', photo: '',
+    addedAt: Date.now(), openedAt: null, finishedAt: null, archived: false }, b);
+}
+
+/* ---------- state ---------- */
+let tab = 'shelf', filter = '', selectMode = false, selected = new Set(), openSecs = new Set(['__open']);
+
+/* ---------- rendering ---------- */
+const active = () => bottles.filter(b => !b.archived);
+function stackKey(b) { return [b.name, b.distillery, b.status, b.location, b.batch].join('|').toLowerCase(); }
+function matches(b, q) { return !q || [b.name, b.distillery, b.type, b.location, b.notes, b.batch, b.mashBill, b.age].join(' ').toLowerCase().includes(q); }
+
+function renderStats() {
+  const a = active(), open = a.filter(b => b.status === 'open').length;
+  const val = a.reduce((s, b) => s + (b.price || b.msrp || 0), 0);
+  const fin = bottles.filter(b => b.archived && b.finishedAt && new Date(b.finishedAt).getFullYear() === new Date().getFullYear()).length;
+  $('#stats').innerHTML = `<span><b>${a.length}</b> bottles</span><span><b>${open}</b> open</span><span><b>${a.length - open}</b> sealed</span><span><b>${money(val)}</b> value</span><span><b>${fin}</b> finished this year</span>`;
+}
+function renderChips() {
+  const locs = [...new Set([...S.locations, ...active().map(b => b.location).filter(Boolean)])];
+  const chips = [['', 'All'], ['open', 'Open'], ['sealed', 'Sealed'], ['low', 'Running low']].concat(locs.map(l => ['loc:' + l, l]));
+  $('#chips').innerHTML = chips.map(([k, l]) => `<button class="chip ${filter === k ? 'on' : ''}" data-f="${esc(k)}">${esc(l)}</button>`).join('');
+}
+function rowHTML(stack) {
+  const b = stack[0], n = stack.length;
+  const sub = [b.distillery, b.proof ? Math.round(b.proof * 10) / 10 + ' pf' : '', b.age, b.location].filter(Boolean).join(' · ');
+  const pills = (b.status === 'open' ? '<span class="pill open">open</span>' : '<span class="pill">sealed</span>') + (n > 1 ? `<span class="pill x">×${n}</span>` : '');
+  const fill = b.status === 'open' ? `<div class="fill"><i style="width:${Math.round(b.fill)}%"></i></div>` : '';
+  const thumb = b.photo ? `<div class="thumb" style="background-image:url(${b.photo})"></div>` : '<div class="thumb">🥃</div>';
+  const right = selectMode
+    ? `<input type="checkbox" class="chk" data-sel="${b.id}" ${selected.has(b.id) ? 'checked' : ''}>`
+    : (b.status === 'open' ? `<button class="act empty" data-empty="${b.id}">Empty</button>` : `<button class="act opn" data-open="${b.id}">Open</button>`);
+  return `<div class="rowwrap"><div class="rowbg"><span class="l">◀ Opened</span><span class="r">Empty ▶</span></div>
+    <div class="row" data-id="${b.id}">${thumb}<div class="info" data-detail="${b.id}"><div class="nm">${esc(b.name)}</div><div class="sub">${pills}${esc(sub)}</div>${fill}</div>${right}</div></div>`;
+}
+function stacks(list) {
+  const m = new Map();
+  list.forEach(b => { const k = stackKey(b); if (!m.has(k)) m.set(k, []); m.get(k).push(b); });
+  return [...m.values()].map(s => s.sort((a, c) => a.fill - c.fill)).sort((a, c) => a[0].name.localeCompare(c[0].name));
+}
+function renderShelf() {
+  renderStats(); renderChips();
+  const q = $('#q').value.trim().toLowerCase();
+  let list = active().filter(b => matches(b, q));
+  if (filter === 'open') list = list.filter(b => b.status === 'open');
+  else if (filter === 'sealed') list = list.filter(b => b.status === 'sealed');
+  else if (filter === 'low') list = list.filter(b => b.status === 'open' && b.fill <= 25);
+  else if (filter.startsWith('loc:')) list = list.filter(b => b.location === filter.slice(4));
+  const el = $('#shelfList');
+  if (!bottles.length) {
+    $('#shelfCount').textContent = '';
+    el.innerHTML = `<div class="emptystate"><div style="font-size:44px">🥃</div><p><b>Your shelf is empty.</b></p><p>Tap <b>Add bottles</b> below and photograph a bottle — or a whole shelf at once. The AI identifies every bottle in the photo.</p><p class="hint">First add your Claude API key in Settings.</p></div>`;
+    return;
+  }
+  $('#shelfCount').textContent = `${list.length} bottle${list.length === 1 ? '' : 's'}${q || filter ? ' match' : ''}`;
+  if (!list.length) { el.innerHTML = '<div class="emptystate">No bottles match. Clear the search or filter.</div>'; return; }
+  if (q || filter) { el.innerHTML = stacks(list).map(rowHTML).join(''); }
+  else {
+    const open = list.filter(b => b.status === 'open');
+    const groups = {};
+    list.filter(b => b.status !== 'open').forEach(b => { const g = b.distillery || 'Unknown distillery'; (groups[g] = groups[g] || []).push(b); });
+    let html = sec('__open', 'Open bottles', open.length, stacks(open).map(rowHTML).join('') || '<div class="hint" style="padding:10px">No open bottles.</div>');
+    html += '<div class="count" style="margin-top:16px">Sealed, by distillery</div>';
+    Object.keys(groups).sort().forEach(g => { html += sec(g, g, groups[g].length, stacks(groups[g]).map(rowHTML).join('')); });
+    el.innerHTML = html;
+  }
+  bindSwipes();
+}
+function sec(key, title, n, body) {
+  return `<div class="sec ${openSecs.has(key) ? '' : 'closed'}" data-sec="${esc(key)}"><div class="sechead">${esc(title)} <span class="n">${n}</span><span class="car">▾</span></div><div class="secbody">${body}</div></div>`;
+}
+function renderFinished() {
+  const q = $('#fq').value.trim().toLowerCase();
+  const list = bottles.filter(b => b.archived && matches(b, q)).sort((a, c) => (c.finishedAt || 0) - (a.finishedAt || 0));
+  $('#finCount').textContent = `${list.length} finished bottle${list.length === 1 ? '' : 's'}`;
+  $('#finList').innerHTML = list.length ? list.map(b => {
+    const d = b.finishedAt ? new Date(b.finishedAt).toLocaleDateString() : '';
+    const stars = b.rating ? ' · ' + '★'.repeat(b.rating) : '';
+    const thumb = b.photo ? `<div class="thumb" style="background-image:url(${b.photo})"></div>` : '<div class="thumb">🫙</div>';
+    return `<div class="rowwrap"><div class="row">${thumb}<div class="info" data-detail="${b.id}"><div class="nm">${esc(b.name)}</div><div class="sub">${esc([b.distillery, 'finished ' + d].filter(Boolean).join(' · '))}${stars}</div></div>
+      <button class="act" data-rebuy="${b.id}">Buy again</button></div></div>`;
+  }).join('') : '<div class="emptystate">Bottles you finish land here, with the date you killed them.</div>';
+}
+function renderBar() {
+  const bi = $('#barInner');
+  if (tab !== 'shelf') { $('#bar').style.display = 'none'; return; }
+  $('#bar').style.display = '';
+  if (selectMode) {
+    const n = selected.size;
+    bi.innerHTML = `<button class="btn" id="bCancel">Cancel</button><button class="btn" id="bOpenSel" ${n ? '' : 'disabled'}>Open ${n || ''}</button><button class="btn red" id="bEmptySel" ${n ? '' : 'disabled'}>Empty ${n || ''}</button>`;
+  } else {
+    bi.innerHTML = `<button class="btn pri" id="bAdd">📷 Add bottles</button><button class="btn" id="bSnapEmpty">🫙 Snap empties</button>`;
+  }
+}
+function render() {
+  document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
+  document.querySelectorAll('.page').forEach(p => p.classList.toggle('on', p.id === 'pg-' + tab));
+  $('#hdrShelf').style.display = tab === 'shelf' ? '' : 'none';
+  $('#selBtn').textContent = selectMode ? 'Done' : 'Select';
+  if (tab === 'shelf') renderShelf();
+  if (tab === 'finished') renderFinished();
+  if (tab === 'settings') renderSettings();
+  renderBar();
+}
+
+/* ---------- actions with undo ---------- */
+let undoFn = null, toastT;
+function toast(msg, undo) {
+  $('#toastMsg').textContent = msg; undoFn = undo || null;
+  $('#toastUndo').style.display = undo ? '' : 'none';
+  $('#toast').classList.add('show'); clearTimeout(toastT);
+  toastT = setTimeout(() => $('#toast').classList.remove('show'), 6000);
+}
+async function emptyBottles(ids) {
+  const snaps = ids.map(id => bottles.find(b => b.id === id)).filter(Boolean).map(b => ({ ...b }));
+  if (!snaps.length) return;
+  const now = Date.now();
+  const upd = snaps.map(b => ({ ...b, archived: true, finishedAt: now, fill: 0, status: 'open', openedAt: b.openedAt || now }));
+  upd.forEach(b => { const i = bottles.findIndex(x => x.id === b.id); bottles[i] = b; });
+  await saveBottles(upd); render();
+  toast(snaps.length === 1 ? `Finished ${snaps[0].name}` : `Finished ${snaps.length} bottles`, async () => {
+    snaps.forEach(b => { const i = bottles.findIndex(x => x.id === b.id); bottles[i] = b; }); await saveBottles(snaps); render();
+  });
+}
+async function openBottles(ids) {
+  const snaps = ids.map(id => bottles.find(b => b.id === id)).filter(b => b && b.status !== 'open').map(b => ({ ...b }));
+  if (!snaps.length) return;
+  const upd = snaps.map(b => ({ ...b, status: 'open', openedAt: Date.now() }));
+  upd.forEach(b => { const i = bottles.findIndex(x => x.id === b.id); bottles[i] = b; });
+  openSecs.add('__open');
+  await saveBottles(upd); render();
+  toast(snaps.length === 1 ? `Opened ${snaps[0].name}` : `Opened ${snaps.length} bottles`, async () => {
+    snaps.forEach(b => { const i = bottles.findIndex(x => x.id === b.id); bottles[i] = b; }); await saveBottles(snaps); render();
+  });
+}
+async function rebuy(id) {
+  const o = bottles.find(b => b.id === id); if (!o) return;
+  const n = normalize({ ...o, id: uid(), archived: false, finishedAt: null, openedAt: null, status: 'sealed', fill: 100, price: null, purchaseDate: today(), addedAt: Date.now() });
+  await putBottle(n); render();
+  toast(`Added a new sealed ${o.name}`, async () => { await deleteBottle(n.id); render(); });
+}
+
+/* ---------- swipe: right = opened, left = empty ---------- */
+function bindSwipes() {
+  document.querySelectorAll('#shelfList .row').forEach(row => {
+    let x0 = 0, y0 = 0, dx = 0, drag = false, lock = null;
+    row.addEventListener('touchstart', e => { if (selectMode) return; x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; dx = 0; drag = true; lock = null; row.classList.add('drag'); }, { passive: true });
+    row.addEventListener('touchmove', e => {
+      if (!drag) return; const mx = e.touches[0].clientX - x0, my = e.touches[0].clientY - y0;
+      if (lock === null && (Math.abs(mx) > 8 || Math.abs(my) > 8)) lock = Math.abs(mx) > Math.abs(my) ? 'x' : 'y';
+      if (lock !== 'x') return; dx = mx; row.style.transform = `translateX(${dx}px)`;
+    }, { passive: true });
+    row.addEventListener('touchend', () => {
+      if (!drag) return; drag = false; row.classList.remove('drag'); row.style.transform = '';
+      const w = row.offsetWidth * 0.35;
+      if (lock === 'x' && dx < -w) emptyBottles([row.dataset.id]);
+      else if (lock === 'x' && dx > w) openBottles([row.dataset.id]);
+    });
+  });
+}
+
+/* ---------- images ---------- */
+function loadImg(file) { return new Promise((res, rej) => { const u = URL.createObjectURL(file); const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = u; }); }
+function scaled(img, max, q) {
+  const s = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+  const c = document.createElement('canvas'); c.width = Math.round(img.naturalWidth * s); c.height = Math.round(img.naturalHeight * s);
+  c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); return c.toDataURL('image/jpeg', q);
+}
+
+/* ---------- Claude API ---------- */
+async function claude(content, maxTokens) {
+  if (!S.apiKey) throw new Error('Add your Claude API key in Settings first.');
+  const r = await fetch('https://api.anthropic.com/v1/messages', {
+    method: 'POST',
+    headers: { 'x-api-key': S.apiKey, 'anthropic-version': '2023-06-01', 'content-type': 'application/json', 'anthropic-dangerous-direct-browser-access': 'true' },
+    body: JSON.stringify({ model: S.model, max_tokens: maxTokens || 4000, messages: [{ role: 'user', content }] })
+  });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error((j.error && j.error.message) || ('API error ' + r.status));
+  const text = (j.content || []).filter(c => c.type === 'text').map(c => c.text).join('');
+  const m = text.match(/\{[\s\S]*\}/); if (!m) throw new Error('Could not read the AI response.');
+  return JSON.parse(m[0]);
+}
+const imgPart = d => ({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: d.split(',')[1] } });
+const ID_SCHEMA = `Return ONLY JSON: {"bottles":[{"name":"full product name as on the label incl. edition, e.g. Eagle Rare 10 Year","distillery":"distillery or producer","type":"one of ${TYPES.join(', ')}","proof":number or null,"age":"e.g. 10 yr, or NAS","mashBill":"published mash bill e.g. 75% corn / 13% rye / 12% malted barley, or the known recipe name; empty string if unknown","batch":"batch, barrel number, store pick, or release year if visible, else empty","msrp":typical US retail price in USD as number or null,"fill":estimated liquid level 0-100,"sealed":true if the seal or capsule looks intact or you cannot tell,"count":number of identical bottles,"confidence":0-1}]}`;
+async function identifyPhoto(dataUrl) {
+  const p = `You are a whiskey expert cataloging a bourbon collection. Identify EVERY distinct whiskey bottle visible in this photo (one or many). Read the labels; use your knowledge for details not printed on the label. Group identical bottles using count. If there are no whiskey bottles, return {"bottles":[]}. ${ID_SCHEMA}`;
+  return (await claude([imgPart(dataUrl), { type: 'text', text: p }])).bottles || [];
+}
+async function identifyText(names) {
+  const p = `You are a whiskey expert cataloging a bourbon collection. The owner typed these bottles (one per line):\n${names.join('\n')}\nReturn one entry per line, in the same order, correcting spelling to the official product name. Assume sealed and fill 100. ${ID_SCHEMA}`;
+  return (await claude([{ type: 'text', text: p }])).bottles || [];
+}
+async function matchEmpties(dataUrl) {
+  const cands = stacks(active()).map(s => s.find(b => b.status === 'open') || s[0]);
+  const inv = cands.map(b => `${b.id} | ${b.name} | ${b.distillery} | ${b.status} | fill ${Math.round(b.fill)}% | ${b.batch || ''}`).join('\n');
+  const p = `The owner photographed bottles they just FINISHED (empty or nearly empty). Match each whiskey bottle in the photo to an entry in their inventory below. Prefer open bottles. Use each id at most once per bottle seen; if two identical empties are visible, list the id with count 2.\nINVENTORY (id | name | distillery | status | fill | batch):\n${inv}\nReturn ONLY JSON: {"matches":[{"id":"inventory id","seen":"label you read","count":1,"confidence":0-1}],"unmatched":["label of any bottle with no inventory match"]}`;
+  return await claude([imgPart(dataUrl), { type: 'text', text: p }], 2000);
+}
+
+/* ---------- sheets ---------- */
+function openSheet(html) { $('#sheet').innerHTML = html; $('#sheet').classList.add('show'); $('#sheetbg').classList.add('show'); $('#sheet').scrollTop = 0; }
+function closeSheet() { $('#sheet').classList.remove('show'); $('#sheetbg').classList.remove('show'); $('#sheet').innerHTML = ''; }
+$('#sheetbg').onclick = closeSheet;
+
+/* Add flow */
+let pending = []; // [{data, qty, on, photo}]
+function addSheet() {
+  pending = [];
+  const locs = S.locations.map(l => `<option ${l === S.lastLocation ? 'selected' : ''}>${esc(l)}</option>`).join('');
+  openSheet(`<h2>Add bottles<button class="x" data-close>×</button></h2>
+    <div class="bigpick">
+      <label>📷 Take photo<small>One bottle or a whole shelf</small><input type="file" accept="image/*" capture="environment" id="pCam"></label>
+      <label>🖼️ Choose photos<small>Pick several at once</small><input type="file" accept="image/*" multiple id="pLib"></label>
+    </div>
+    <div class="or">— or type names, one per line —</div>
+    <label class="f"><textarea id="pText" placeholder="Blanton's&#10;Weller 12&#10;Old Forester 1920"></textarea></label>
+    <div class="btnrow"><button class="btn" id="pTextGo">Look up</button></div>
+    <div class="status" id="pStatus"></div>
+    <div id="pShared" style="display:none" class="card"><div class="grid">
+      <label class="f">Location<select id="pLoc"><option value="">—</option>${locs}</select></label>
+      <label class="f">Purchase date<input type="date" id="pDate" value="${today()}"></label>
+    </div></div>
+    <div id="pList"></div>
+    <div class="btnrow" id="pSaveRow" style="display:none"><button class="btn pri" id="pSave">Add</button></div>`);
+  $('#pCam').onchange = e => runPhotos([...e.target.files]);
+  $('#pLib').onchange = e => runPhotos([...e.target.files]);
+  $('#pTextGo').onclick = runText;
+}
+function setStatus(id, html, err) { const el = $(id); if (el) { el.innerHTML = html; el.classList.toggle('err', !!err); } }
+async function runPhotos(files) {
+  for (let i = 0; i < files.length; i++) {
+    setStatus('#pStatus', `<span class="spin"></span>Identifying photo ${i + 1} of ${files.length}…`);
+    try {
+      const img = await loadImg(files[i]);
+      const big = scaled(img, 1568, 0.85), thumb = scaled(img, 240, 0.72);
+      const found = await identifyPhoto(big);
+      found.forEach(f => pending.push({ data: f, qty: Math.max(1, Math.round(f.count || 1)), on: true, photo: found.length === 1 ? thumb : '' }));
+      if (!found.length) setStatus('#pStatus', 'No bottles recognized in that photo.', true);
+    } catch (e) { setStatus('#pStatus', esc(e.message), true); renderPending(); return; }
+  }
+  setStatus('#pStatus', ''); renderPending();
+}
+async function runText() {
+  const names = $('#pText').value.split(/\n|;/).map(s => s.trim()).filter(Boolean);
+  if (!names.length) return;
+  if (!S.apiKey) { names.forEach(n => pending.push({ data: { name: n, sealed: true, fill: 100 }, qty: 1, on: true, photo: '' })); $('#pText').value = ''; renderPending(); return; }
+  setStatus('#pStatus', `<span class="spin"></span>Looking up ${names.length} bottle${names.length > 1 ? 's' : ''}…`);
+  try { const found = await identifyText(names); found.forEach(f => pending.push({ data: f, qty: Math.max(1, Math.round(f.count || 1)), on: true, photo: '' })); $('#pText').value = ''; setStatus('#pStatus', ''); }
+  catch (e) { setStatus('#pStatus', esc(e.message), true); }
+  renderPending();
+}
+function dupNote(d) {
+  const n = active().filter(b => b.name.toLowerCase() === String(d.name || '').toLowerCase()).length;
+  return n ? `<div class="hint" style="color:var(--amber2)">You already have ${n} of these.</div>` : '';
+}
+function renderPending() {
+  const on = pending.filter(p => p.on).reduce((s, p) => s + p.qty, 0);
+  $('#pShared').style.display = pending.length ? '' : 'none';
+  $('#pSaveRow').style.display = pending.length ? '' : 'none';
+  $('#pSave').textContent = `Add ${on} bottle${on === 1 ? '' : 's'}`; $('#pSave').disabled = !on;
+  $('#pList').innerHTML = pending.map((p, i) => {
+    const d = p.data, conf = d.confidence != null && d.confidence < 0.6 ? ' <span class="pill" style="border-color:#8a5a2a">check this</span>' : '';
+    return `<div class="card ${p.on ? '' : 'off'}" data-pi="${i}">
+      <div class="cardtop"><input type="checkbox" class="chk" data-pon="${i}" ${p.on ? 'checked' : ''}>
+        <div class="nm">${esc(d.name || 'Unknown')}${conf}<div class="sub">${esc([d.distillery, d.proof ? d.proof + ' pf' : '', d.age, d.sealed === false ? 'open' : 'sealed'].filter(Boolean).join(' · '))}</div>${dupNote(d)}</div>
+        <div class="qty"><button data-q="${i}|-1">−</button><span>${p.qty}</span><button data-q="${i}|1">+</button></div></div>
+      <div class="grid" style="margin-top:8px">
+        <label class="f">Price paid (each)<input inputmode="decimal" data-pf="${i}|price" value="${p.price != null ? p.price : ''}" placeholder="${d.msrp ? 'MSRP ~$' + Math.round(d.msrp) : '$'}"></label>
+        <label class="f">Status<select data-pf="${i}|status"><option value="sealed" ${d.sealed !== false ? 'selected' : ''}>Sealed</option><option value="open" ${d.sealed === false ? 'selected' : ''}>Open</option></select></label>
+      </div>
+      <button class="more" data-pedit="${i}">Edit details ▾</button>
+      <div class="grid" id="pe${i}" style="display:none;margin-top:6px">
+        <label class="f full">Name<input data-pf="${i}|name" value="${esc(d.name || '')}"></label>
+        <label class="f">Distillery<input data-pf="${i}|distillery" value="${esc(d.distillery || '')}"></label>
+        <label class="f">Type<select data-pf="${i}|type">${TYPES.map(t => `<option ${t === d.type ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
+        <label class="f">Proof<input inputmode="decimal" data-pf="${i}|proof" value="${d.proof || ''}"></label>
+        <label class="f">Age<input data-pf="${i}|age" value="${esc(d.age || '')}"></label>
+        <label class="f full">Mash bill<input data-pf="${i}|mashBill" value="${esc(d.mashBill || '')}"></label>
+        <label class="f full">Batch / barrel / pick<input data-pf="${i}|batch" value="${esc(d.batch || '')}"></label>
+      </div></div>`;
+  }).join('');
+}
+async function savePending() {
+  const loc = $('#pLoc').value, date = $('#pDate').value || today();
+  if (loc) { S.lastLocation = loc; saveS(); }
+  const out = [];
+  pending.filter(p => p.on).forEach(p => {
+    const d = p.data, open = d.sealed === false;
+    for (let k = 0; k < p.qty; k++) out.push(normalize({
+      name: d.name || 'Unknown bottle', distillery: d.distillery || '', type: TYPES.includes(d.type) ? d.type : 'Bourbon',
+      proof: num(d.proof), age: d.age || '', mashBill: d.mashBill || '', batch: d.batch || '', msrp: num(d.msrp),
+      price: p.price != null ? p.price : null, purchaseDate: date, location: loc, status: open ? 'open' : 'sealed',
+      fill: open ? Math.max(1, Math.min(100, Math.round(num(d.fill) || 100))) : 100, openedAt: open ? Date.now() : null, photo: p.photo || ''
+    }));
+  });
+  bottles.push(...out); await saveBottles(out); closeSheet(); render();
+  toast(`Added ${out.length} bottle${out.length === 1 ? '' : 's'}`, async () => { for (const b of out) await deleteBottle(b.id); render(); });
+}
+
+/* Snap empties flow */
+let emptyMatches = [];
+function emptiesSheet() {
+  emptyMatches = [];
+  openSheet(`<h2>Snap your empties<button class="x" data-close>×</button></h2>
+    <p class="hint">Line up every bottle you finished and take one photo. The AI matches them to your shelf and you confirm with one tap.</p>
+    <div class="bigpick"><label>📷 Take photo<small>One or many empties</small><input type="file" accept="image/*" capture="environment" id="eCam"></label>
+    <label>🖼️ Choose photo<small>From your library</small><input type="file" accept="image/*" id="eLib"></label></div>
+    <div class="status" id="eStatus"></div><div id="eList"></div>
+    <div class="btnrow" id="eRow" style="display:none"><button class="btn red" id="eGo">Empty</button></div>`);
+  const go = async e => {
+    const f = e.target.files[0]; if (!f) return;
+    setStatus('#eStatus', '<span class="spin"></span>Matching to your shelf…');
+    try {
+      const img = await loadImg(f), r = await matchEmpties(scaled(img, 1568, 0.85));
+      const used = new Set();
+      (r.matches || []).forEach(m => {
+        const base = bottles.find(b => b.id === m.id && !b.archived); if (!base) return;
+        const pool = active().filter(b => stackKey(b) === stackKey(base) || (b.name === base.name && b.distillery === base.distillery))
+          .sort((a, c) => (a.status === 'open' ? 0 : 1) - (c.status === 'open' ? 0 : 1) || a.fill - c.fill);
+        for (let k = 0; k < Math.max(1, m.count || 1); k++) { const b = pool.find(x => !used.has(x.id)); if (b) { used.add(b.id); emptyMatches.push({ id: b.id, on: true, seen: m.seen, conf: m.confidence }); } }
+      });
+      const un = (r.unmatched || []).length ? `<div class="hint err">Not on your shelf: ${esc(r.unmatched.join(', '))}</div>` : '';
+      setStatus('#eStatus', emptyMatches.length ? `Found ${emptyMatches.length} bottle${emptyMatches.length > 1 ? 's' : ''} on your shelf.` + un : 'No matches on your shelf.' + un, !emptyMatches.length);
+      renderEmpties();
+    } catch (err) { setStatus('#eStatus', esc(err.message), true); }
+  };
+  $('#eCam').onchange = go; $('#eLib').onchange = go;
+}
+function renderEmpties() {
+  const n = emptyMatches.filter(m => m.on).length;
+  $('#eRow').style.display = emptyMatches.length ? '' : 'none';
+  $('#eGo').textContent = `Empty ${n} bottle${n === 1 ? '' : 's'}`; $('#eGo').disabled = !n;
+  $('#eList').innerHTML = emptyMatches.map((m, i) => {
+    const b = bottles.find(x => x.id === m.id);
+    return `<div class="card ${m.on ? '' : 'off'}"><div class="cardtop"><input type="checkbox" class="chk" data-eon="${i}" ${m.on ? 'checked' : ''}>
+      <div class="nm">${esc(b.name)}<div class="sub">${esc([b.distillery, b.status, b.location].filter(Boolean).join(' · '))}${m.conf != null && m.conf < 0.6 ? ' · <span style="color:var(--amber2)">low confidence</span>' : ''}</div></div></div></div>`;
+  }).join('');
+}
+
+/* Detail / edit sheet */
+function detailSheet(id) {
+  const b = bottles.find(x => x.id === id); if (!b) return;
+  const locs = [...new Set([...S.locations, b.location].filter(Boolean))];
+  const copies = active().filter(x => stackKey(x) === stackKey(b)).length;
+  openSheet(`<h2>${esc(b.name)}<button class="x" data-close>×</button></h2>
+    ${b.photo ? `<img class="prev" src="${b.photo}">` : ''}
+    ${copies > 1 ? `<div class="hint">Editing 1 of ${copies} identical bottles.</div>` : ''}
+    <div class="grid" id="dForm">
+      <label class="f full">Name<input data-d="name" value="${esc(b.name)}"></label>
+      <label class="f">Distillery<input data-d="distillery" value="${esc(b.distillery)}"></label>
+      <label class="f">Type<select data-d="type">${TYPES.map(t => `<option ${t === b.type ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
+      <label class="f">Proof<input inputmode="decimal" data-d="proof" value="${b.proof || ''}"></label>
+      <label class="f">Age<input data-d="age" value="${esc(b.age)}"></label>
+      <label class="f full">Mash bill<input data-d="mashBill" value="${esc(b.mashBill)}"></label>
+      <label class="f full">Batch / barrel / pick<input data-d="batch" value="${esc(b.batch)}"></label>
+      <label class="f">Price paid<input inputmode="decimal" data-d="price" value="${b.price != null ? b.price : ''}" placeholder="${b.msrp ? 'MSRP ~$' + Math.round(b.msrp) : '$'}"></label>
+      <label class="f">Purchase date<input type="date" data-d="purchaseDate" value="${esc(b.purchaseDate)}"></label>
+      <label class="f">Location<input data-d="location" list="locList" value="${esc(b.location)}"><datalist id="locList">${locs.map(l => `<option>${esc(l)}</option>`).join('')}</datalist></label>
+      <label class="f">Status<select data-d="status"><option value="sealed" ${b.status === 'sealed' ? 'selected' : ''}>Sealed</option><option value="open" ${b.status === 'open' ? 'selected' : ''}>Open</option></select></label>
+      <label class="f full">Fill level: <b id="dFillV">${Math.round(b.fill)}%</b><input type="range" min="0" max="100" step="5" data-d="fill" value="${Math.round(b.fill)}"></label>
+      <div class="f full"><span class="hint">Rating</span><div class="stars" id="dStars">${[1, 2, 3, 4, 5].map(n => `<button data-star="${n}" class="${n <= b.rating ? 'on' : ''}">★</button>`).join('')}</div></div>
+      <label class="f full">Notes<textarea data-d="notes">${esc(b.notes)}</textarea></label>
+    </div>
+    <div class="hint" style="margin-top:6px">${b.fill <= 0 && !b.archived ? '' : ''}Setting fill to 0% moves it to Finished.</div>
+    <div class="btnrow">
+      ${b.archived ? `<button class="btn" id="dRestore">Put back on shelf</button>` : `<button class="btn red" id="dEmpty">Empty it</button>`}
+      <button class="btn pri" id="dSave">Save</button>
+    </div>
+    <div class="btnrow"><button class="btn ghost" id="dDel" style="color:#ff9c90">Delete (entered by mistake)</button></div>`);
+  let rating = b.rating;
+  $('#dStars').onclick = e => { const s = e.target.dataset.star; if (!s) return; rating = +s === rating ? 0 : +s; document.querySelectorAll('#dStars button').forEach(x => x.classList.toggle('on', +x.dataset.star <= rating)); };
+  $('#sheet').querySelector('[data-d=fill]').oninput = e => { $('#dFillV').textContent = e.target.value + '%'; };
+  $('#dSave').onclick = async () => {
+    const u = { ...b, rating };
+    document.querySelectorAll('#dForm [data-d]').forEach(el => { u[el.dataset.d] = el.value; });
+    u.proof = num(u.proof); u.price = num(u.price); u.fill = +u.fill;
+    if (u.status === 'open' && !u.openedAt) u.openedAt = Date.now();
+    if (u.fill < 100 && u.status === 'sealed') u.status = 'open';
+    const kill = !b.archived && u.fill <= 0;
+    if (u.location && !S.locations.includes(u.location)) { S.locations.push(u.location); saveS(); }
+    if (kill) { u.fill = 1; await putBottle(u); closeSheet(); return emptyBottles([u.id]); }
+    await putBottle(u); closeSheet(); render(); toast('Saved');
+  };
+  if ($('#dEmpty')) $('#dEmpty').onclick = () => { closeSheet(); emptyBottles([id]); };
+  if ($('#dRestore')) $('#dRestore').onclick = async () => { const u = { ...b, archived: false, finishedAt: null, fill: Math.max(b.fill, 10) }; await putBottle(u); closeSheet(); render(); toast('Back on the shelf'); };
+  $('#dDel').onclick = async () => { if (!confirm('Delete this bottle permanently? Use Empty for bottles you drank.')) return; const snap = { ...b }; await deleteBottle(id); closeSheet(); render(); toast('Deleted', async () => { await putBottle(snap); render(); }); };
+}
+
+/* ---------- settings / backup ---------- */
+function renderSettings() {
+  $('#sKey').value = S.apiKey; $('#sModel').value = S.model; $('#sLocs').value = S.locations.join(', ');
+  const d = S.lastBackup ? Math.floor((Date.now() - S.lastBackup) / 864e5) : null;
+  $('#bkInfo').textContent = `${bottles.length} records stored on this device. ` + (d === null ? 'Never backed up.' : `Last backup ${d === 0 ? 'today' : d + ' day' + (d === 1 ? '' : 's') + ' ago'}.`);
+}
+function download(name, text, type) { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; document.body.appendChild(a); a.click(); a.remove(); }
+const CSV_COLS = ['name', 'distillery', 'type', 'proof', 'age', 'mashBill', 'batch', 'price', 'msrp', 'purchaseDate', 'location', 'status', 'fill', 'rating', 'notes', 'archived', 'finishedAt'];
+function toCSV() {
+  const q = v => { v = v == null ? '' : String(v); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
+  return [CSV_COLS.join(',')].concat(bottles.map(b => CSV_COLS.map(c => q(c === 'finishedAt' && b[c] ? new Date(b[c]).toLocaleDateString('en-CA') : b[c])).join(','))).join('\n');
+}
+function parseCSV(t) {
+  const rows = []; let row = [], f = '', q = false;
+  for (let i = 0; i < t.length; i++) { const c = t[i];
+    if (q) { if (c === '"' && t[i + 1] === '"') { f += '"'; i++; } else if (c === '"') q = false; else f += c; }
+    else if (c === '"') q = true; else if (c === ',') { row.push(f); f = ''; } else if (c === '\n' || c === '\r') { if (c === '\r' && t[i + 1] === '\n') i++; row.push(f); rows.push(row); row = []; f = ''; } else f += c; }
+  if (f || row.length) { row.push(f); rows.push(row); }
+  return rows.filter(r => r.some(x => x.trim()));
+}
+async function importFile(file) {
+  const text = await file.text(); let list = [];
+  if (/\.json$/i.test(file.name) || text.trim().startsWith('{') || text.trim().startsWith('[')) {
+    const j = JSON.parse(text); list = (Array.isArray(j) ? j : j.bottles || []).map(normalize);
+  } else {
+    const rows = parseCSV(text); const h = rows.shift().map(x => x.trim());
+    list = rows.map(r => { const o = {}; h.forEach((k, i) => { const key = CSV_COLS.find(c => c.toLowerCase() === k.toLowerCase()); if (key && r[i] !== '') o[key] = r[i]; });
+      ['proof', 'price', 'msrp', 'fill', 'rating'].forEach(k => { if (o[k] != null) o[k] = num(o[k]); });
+      o.archived = String(o.archived).toLowerCase() === 'true'; if (o.finishedAt) o.finishedAt = Date.parse(o.finishedAt) || Date.now();
+      if (o.status !== 'open') o.status = 'sealed'; return normalize(o); }).filter(b => b.name);
+  }
+  const ids = new Set(bottles.map(b => b.id)); const fresh = list.filter(b => !ids.has(b.id));
+  bottles.push(...fresh); await saveBottles(fresh); render();
+  setStatus('#bkStatus', `Imported ${fresh.length} bottle${fresh.length === 1 ? '' : 's'}${list.length - fresh.length ? ` (${list.length - fresh.length} already present, skipped)` : ''}.`);
+}
+
+/* ---------- event wiring (delegated) ---------- */
+document.querySelector('.tabs').onclick = e => { const t = e.target.dataset.tab; if (t) { tab = t; selectMode = false; selected.clear(); render(); } };
+$('#q').addEventListener('input', renderShelf);
+$('#fq').addEventListener('input', renderFinished);
+$('#chips').onclick = e => { const f = e.target.dataset.f; if (f == null) return; filter = filter === f ? '' : f; renderShelf(); };
+$('#selBtn').onclick = () => { selectMode = !selectMode; selected.clear(); if (selectMode) { document.querySelectorAll('.sec').forEach(s => openSecs.add(s.dataset.sec)); } render(); };
+$('#toastUndo').onclick = async () => { const f = undoFn; undoFn = null; $('#toast').classList.remove('show'); if (f) await f(); };
+document.addEventListener('click', e => {
+  const t = e.target.closest('[data-empty],[data-open],[data-detail],[data-rebuy],.sechead,[data-close],[data-q],[data-pedit],#bAdd,#bSnapEmpty,#bCancel,#bOpenSel,#bEmptySel,#pSave,#eGo');
+  if (!t) return; const d = t.dataset;
+  if (d.empty) return emptyBottles([d.empty]);
+  if (d.open) return openBottles([d.open]);
+  if (d.rebuy) return rebuy(d.rebuy);
+  if (d.detail) { if (selectMode) { const cb = t.parentElement.querySelector('[data-sel]'); if (cb) { cb.checked = !cb.checked; cb.dispatchEvent(new Event('change', { bubbles: true })); } return; } return detailSheet(d.detail); }
+  if (t.classList.contains('sechead')) { const s = t.parentElement, k = s.dataset.sec; s.classList.toggle('closed'); s.classList.contains('closed') ? openSecs.delete(k) : openSecs.add(k); return; }
+  if (d.close !== undefined) return closeSheet();
+  if (d.q) { const [i, dv] = d.q.split('|').map(Number); pending[i].qty = Math.max(1, pending[i].qty + dv); return renderPending(); }
+  if (d.pedit) { const g = $('#pe' + d.pedit); g.style.display = g.style.display === 'none' ? '' : 'none'; return; }
+  switch (t.id) {
+    case 'bAdd': return addSheet();
+    case 'bSnapEmpty': return emptiesSheet();
+    case 'bCancel': selectMode = false; selected.clear(); return render();
+    case 'bOpenSel': { const ids = [...selected]; selectMode = false; selected.clear(); return openBottles(ids); }
+    case 'bEmptySel': { const ids = [...selected]; selectMode = false; selected.clear(); return emptyBottles(ids); }
+    case 'pSave': return savePending();
+    case 'eGo': { const ids = emptyMatches.filter(m => m.on).map(m => m.id); closeSheet(); return emptyBottles(ids); }
+  }
+});
+document.addEventListener('change', e => {
+  const d = e.target.dataset;
+  if (d.sel) { e.target.checked ? selected.add(d.sel) : selected.delete(d.sel); renderBar(); }
+  if (d.pon) { pending[+d.pon].on = e.target.checked; renderPending(); }
+  if (d.eon) { emptyMatches[+d.eon].on = e.target.checked; renderEmpties(); }
+  if (d.pf) pendingField(d.pf, e.target.value);
+});
+document.addEventListener('input', e => { if (e.target.dataset.pf && e.target.tagName === 'INPUT') pendingField(e.target.dataset.pf, e.target.value, true); });
+function pendingField(key, v, quiet) {
+  const [i, f] = key.split('|'); const p = pending[+i]; if (!p) return;
+  if (f === 'price') p.price = num(v);
+  else if (f === 'status') p.data.sealed = v !== 'open';
+  else p.data[f] = f === 'proof' ? num(v) : v;
+  if (!quiet && f !== 'price') renderPending();
+}
+$('#sKeyShow').onclick = () => { const k = $('#sKey'); k.type = k.type === 'password' ? 'text' : 'password'; };
+$('#sKeySave').onclick = () => { S.apiKey = $('#sKey').value.trim(); saveS(); setStatus('#sKeyStatus', S.apiKey ? 'Key saved on this device.' : 'Key removed.'); };
+$('#sKeyTest').onclick = async () => {
+  S.apiKey = $('#sKey').value.trim(); saveS(); setStatus('#sKeyStatus', '<span class="spin"></span>Testing…');
+  try { const r = await identifyText(['Buffalo Trace']); setStatus('#sKeyStatus', `Works. Test lookup: ${esc(r[0] && r[0].name)} by ${esc(r[0] && r[0].distillery)}.`); }
+  catch (e) { setStatus('#sKeyStatus', esc(e.message), true); }
+};
+$('#sModel').addEventListener('change', e => { S.model = e.target.value; saveS(); });
+$('#sLocSave').onclick = () => { S.locations = $('#sLocs').value.split(',').map(s => s.trim()).filter(Boolean); saveS(); setStatus('#bkStatus', ''); renderSettings(); toast('Locations saved'); };
+$('#bkJson').onclick = () => { download(`bourbon-ledger-backup-${today()}.json`, JSON.stringify({ app: 'bourbon-ledger', version: 1, exported: new Date().toISOString(), bottles }), 'application/json'); S.lastBackup = Date.now(); saveS(); renderSettings(); };
+$('#bkCsv').onclick = () => download(`bourbon-ledger-${today()}.csv`, toCSV(), 'text/csv');
+$('#bkIn').onchange = async e => { const f = e.target.files[0]; if (!f) return; try { await importFile(f); } catch (err) { setStatus('#bkStatus', 'Import failed: ' + esc(err.message), true); } e.target.value = ''; };
+$('#wipe').onclick = async () => { if (!confirm('Erase every bottle on this device? Back up first.')) return; if (prompt('Type ERASE to confirm') !== 'ERASE') return; await idbTx('readwrite', st => st.clear()); bottles = []; render(); toast('All data erased'); };
+
+/* ---------- init ---------- */
+(async () => {
+  $('#stamp').textContent = BUILD;
+  db = await idbOpen();
+  bottles = ((await idbAll()) || []).map(normalize);
+  if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+  render();
+})();
+if ('serviceWorker' in navigator && location.protocol === 'https:') window.addEventListener('load', () => navigator.serviceWorker.register('sw.js'));
+</script>
+</body>
+</html>
