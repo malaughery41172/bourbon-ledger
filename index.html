@@ -61,6 +61,7 @@ h1 span{color:var(--amber)}
 .pill{display:inline-block;font-size:11px;padding:1px 7px;border-radius:99px;border:1px solid var(--line);margin-right:4px;color:var(--mut)}
 .pill.open{border-color:var(--amber);color:var(--amber2)}
 .pill.x{border-color:#6b5a45;color:var(--fg)}
+.pill.st{border-color:#4d5a3a;color:#b9c79a}
 .fill{height:4px;background:var(--card2);border-radius:3px;margin-top:5px;overflow:hidden;max-width:160px}
 .fill i{display:block;height:100%;background:linear-gradient(90deg,#a8641c,var(--amber2))}
 .act{flex:none;border:1px solid var(--line);background:var(--card2);border-radius:10px;padding:8px 10px;font-size:13px;font-weight:700;cursor:pointer;min-width:66px}
@@ -134,7 +135,7 @@ code{background:var(--card2);padding:1px 5px;border-radius:5px}
 </head>
 <body>
 <header><div class="wrap">
-  <div class="top"><h1>🥃 Bourbon <span>Ledger</span></h1><div class="stamp" id="stamp">build v8 · 2026-12-12</div></div>
+  <div class="top"><h1>🥃 Bourbon <span>Ledger</span></h1><div class="stamp" id="stamp">build v9 · 2026-12-12</div></div>
   <div class="tabs">
     <button class="on" data-tab="shelf">My Collection</button>
     <button data-tab="finished">Finished</button>
@@ -143,10 +144,11 @@ code{background:var(--card2);padding:1px 5px;border-radius:5px}
   <div id="hdrShelf">
     <div class="stats" id="stats"></div>
     <div class="searchrow">
-      <input class="search" id="q" type="search" placeholder="Search name, distillery, shelf…" autocomplete="off">
+      <input class="search" id="q" type="search" placeholder="Search name, distillery, wheated, high rye…" autocomplete="off">
       <button class="btn" id="selBtn">Select</button>
     </div>
     <div class="chips" id="chips"></div>
+    <div class="chips" id="styleChips" style="padding-top:4px"></div>
     <div class="views" id="views"></div>
   </div>
 </div></header>
@@ -198,7 +200,7 @@ code{background:var(--card2);padding:1px 5px;border-radius:5px}
 
 <script>
 'use strict';
-const BUILD = 'build v8 · 2026-12-12';
+const BUILD = 'build v9 · 2026-12-12';
 const TYPES = ['Bourbon','Wheated Bourbon','Rye','Tennessee Whiskey','American Whiskey','American Single Malt','Scotch','Irish','Japanese','Canadian','Other'];
 const $ = s => document.querySelector(s);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -232,18 +234,49 @@ const saveS = () => localStorage.setItem('bl.settings', JSON.stringify(S));
 
 function normalize(b) {
   return Object.assign({ id: uid(), name: 'Unknown bottle', distillery: '', type: 'Bourbon', proof: null, age: '', mashBill: '', batch: '',
-    price: null, msrp: null, about: '', sources: [], purchaseDate: today(), location: '', status: 'sealed', fill: 100, rating: 0, notes: '', photo: '',
+    price: null, msrp: null, about: '', sources: [], style: '', purchaseDate: today(), location: '', status: 'sealed', fill: 100, rating: 0, notes: '', photo: '',
     addedAt: Date.now(), openedAt: null, finishedAt: null, archived: false }, b);
 }
 
 /* ---------- state ---------- */
-let view = localStorage.getItem('bl.view') || 'az', tab = 'shelf', filter = '', selectMode = false, selected = new Map(), openSecs = new Set(['__open']), closedSecs = new Set();
+let styleF = '', view = localStorage.getItem('bl.view') || 'az', tab = 'shelf', filter = '', selectMode = false, selected = new Map(), openSecs = new Set(['__open']), closedSecs = new Set();
 
 /* ---------- rendering ---------- */
 const active = () => bottles.filter(b => !b.archived);
 function sameKey(b) { return [b.name, b.distillery, b.batch].join('|').toLowerCase(); }
 function stackKey(b) { return [b.name, b.distillery, b.status, b.location, b.batch].join('|').toLowerCase(); }
-function matches(b, q) { return !q || [b.name, b.distillery, b.type, b.location, b.notes, b.batch, b.mashBill, b.age].join(' ').toLowerCase().includes(q); }
+const STYLES = ['Traditional', 'Wheated', 'High-Rye', 'Rye'];
+const STYLE_ALIAS = { 'Traditional': 'traditional low rye low-rye', 'Wheated': 'wheated wheater wheat', 'High-Rye': 'high-rye high rye highrye', 'Rye': 'rye whiskey straight rye' };
+function inferStyle(b) {
+  const t = (b.type || ''), m = (b.mashBill || '').toLowerCase(), all = (m + ' ' + (b.name || '')).toLowerCase();
+  if (t === 'Rye') return 'Rye';
+  if (t === 'Wheated Bourbon') return 'Wheated';
+  if (!['Bourbon', 'Tennessee Whiskey', 'American Whiskey', ''].includes(t)) return '';
+  const pct = k => { const r = m.match(new RegExp('(\\d+(?:\\.\\d+)?)\\s*%\\s*(?:malted\\s+)?' + k)) || m.match(new RegExp(k + '[^\\d%]{0,12}(\\d+(?:\\.\\d+)?)\\s*%')); return r ? +r[1] : null; };
+  const rye = pct('rye'), wheat = pct('wheat');
+  if (rye != null && rye >= 51) return 'Rye';
+  if ((wheat != null && wheat > 0) || /wheat/.test(m)) return 'Wheated';
+  if (/high[\s-]?rye|mash\s*#?\s*2/.test(all)) return 'High-Rye';
+  if (rye != null) return rye >= 20 ? 'High-Rye' : 'Traditional';
+  if (/low[\s-]?rye|traditional|mash\s*#?\s*1/.test(all)) return 'Traditional';
+  return '';
+}
+const styleOf = b => b.style || inferStyle(b);
+function styleFromQuery(q) {
+  q = q.replace(/[-\s]+/g, ' ').trim();
+  if (['wheated', 'wheater', 'wheaters', 'wheat'].includes(q)) return 'Wheated';
+  if (['high rye', 'highrye'].includes(q)) return 'High-Rye';
+  if (['traditional', 'low rye', 'lowrye'].includes(q)) return 'Traditional';
+  if (['rye', 'ryes', 'rye whiskey'].includes(q)) return 'Rye';
+  return '';
+}
+function matches(b, q) {
+  if (!q) return true;
+  const st = styleOf(b), qs = styleFromQuery(q);
+  if (qs) return st === qs;
+  const hay = [b.name, b.distillery, b.type, b.location, b.notes, b.batch, b.mashBill, b.age, st, STYLE_ALIAS[st] || ''].join(' ').toLowerCase();
+  return q.split(/\s+/).every(w => hay.includes(w)) || hay.includes(q);
+}
 
 function renderStats() {
   const a = active(), open = a.filter(b => b.status === 'open').length;
@@ -255,11 +288,14 @@ function renderChips() {
   const locs = [...new Set([...S.locations, ...active().map(b => b.location).filter(Boolean)])];
   const chips = [['', 'All'], ['open', 'Open'], ['sealed', 'Sealed'], ['low', 'Running low']].concat(locs.map(l => ['loc:' + l, l]));
   $('#chips').innerHTML = chips.map(([k, l]) => `<button class="chip ${filter === k ? 'on' : ''}" data-f="${esc(k)}">${esc(l)}</button>`).join('');
+  const a = active(), cnt = st => a.filter(b => styleOf(b) === st).length;
+  $('#styleChips').innerHTML = '<span class="hint" style="flex:none;align-self:center">Mash bill:</span>' + STYLES.map(st => `<button class="chip ${styleF === st ? 'on' : ''}" data-st="${st}">${st} <span style="opacity:.6">${cnt(st)}</span></button>`).join('');
 }
 function rowHTML(stack) {
   const b = stack[0], n = stack.length;
   const sub = [b.distillery, b.proof ? Math.round(b.proof * 10) / 10 + ' pf' : '', b.age, b.location].filter(Boolean).join(' · ');
-  const pills = (b.status === 'open' ? '<span class="pill open">open</span>' : '<span class="pill">sealed</span>') + (n > 1 ? `<span class="pill x">×${n}</span>` : '');
+  const st = styleOf(b);
+  const pills = (b.status === 'open' ? '<span class="pill open">open</span>' : '<span class="pill">sealed</span>') + (n > 1 ? `<span class="pill x">×${n}</span>` : '') + (st ? `<span class="pill st">${st}</span>` : '');
   const fill = b.status === 'open' ? `<div class="fill"><i style="width:${Math.round(b.fill)}%"></i></div>` : '';
   const thumb = b.photo ? `<div class="thumb" style="background-image:url(${b.photo})"></div>` : '<div class="thumb">🥃</div>';
   const right = selectMode
@@ -276,7 +312,7 @@ function stacks(list) {
   return [...m.values()].map(s => s.sort((a, c) => a.fill - c.fill)).sort((a, c) => a[0].name.localeCompare(c[0].name));
 }
 function renderViews() {
-  const V = [['az', 'A–Z'], ['dist', 'By distillery'], ['type', 'By type'], ['loc', 'By location']];
+  const V = [['az', 'A–Z'], ['dist', 'By distillery'], ['style', 'By mash bill'], ['type', 'By type'], ['loc', 'By location']];
   $('#views').innerHTML = '<span class="hint">View:</span> ' + V.map(([k, l]) => `<button class="vbtn ${view === k ? 'on' : ''}" data-view="${k}">${l}</button>`).join('');
 }
 function renderShelf() {
@@ -287,20 +323,25 @@ function renderShelf() {
   else if (filter === 'sealed') list = list.filter(b => b.status === 'sealed');
   else if (filter === 'low') list = list.filter(b => b.status === 'open' && b.fill <= 25);
   else if (filter.startsWith('loc:')) list = list.filter(b => b.location === filter.slice(4));
+  if (styleF) list = list.filter(b => styleOf(b) === styleF);
   const el = $('#shelfList');
   if (!bottles.length) {
     $('#shelfCount').textContent = '';
     el.innerHTML = `<div class="emptystate"><div style="font-size:44px">🥃</div><p><b>Your collection is empty.</b></p><p>Tap <b>Add bottles</b> below. Type a bottle name to research it, or photograph a bottle or a whole shelf.</p><p>Everything you add is listed right here.</p>${S.apiKey ? '' : '<p class="hint">Research and photo ID need a Claude API key.</p><p><button class="btn pri" data-guide>📖 Set up research &amp; photo ID</button></p>'}</div>`;
     return;
   }
-  $('#shelfCount').textContent = `${list.length} bottle${list.length === 1 ? '' : 's'}${q || filter ? ' match' : ''}`;
-  if (!list.length) { el.innerHTML = '<div class="emptystate">No bottles match. Clear the search or filter.</div>'; return; }
-  if (view === 'az') { el.innerHTML = stacks(list).map(rowHTML).join(''); }
+  $('#shelfCount').textContent = `${list.length} bottle${list.length === 1 ? '' : 's'}${q || filter || styleF ? ' match' : ''}`;
+  if (!list.length && !(styleF)) { el.innerHTML = '<div class="emptystate">No bottles match. Clear the search or filter.</div>'; return; }
+  const unk = active().filter(b => !styleOf(b) && !['Scotch', 'Irish', 'Japanese', 'Canadian', 'American Single Malt', 'Other'].includes(b.type)).length;
+  const unkNote = styleF && unk ? `<div class="warn" style="margin:6px 0">${unk} bottle${unk > 1 ? 's have' : ' has'} no mash bill style yet, so ${unk > 1 ? 'they' : 'it'} won't show in this filter. <button class="btn pri" id="classifyGo" style="margin-top:6px">Sort them with AI</button></div>` : '';
+  if (!list.length) { el.innerHTML = unkNote + `<div class="emptystate">No ${esc(styleF)} bottles yet.</div>`; bindSwipes(); return; }
+  if (view === 'az') { el.innerHTML = unkNote + stacks(list).map(rowHTML).join(''); }
   else {
-    const keyOf = view === 'loc' ? (b => b.location || 'No location set') : view === 'type' ? (b => b.type || 'Other') : (b => b.distillery || 'Unknown distillery');
+    const keyOf = view === 'loc' ? (b => b.location || 'No location set') : view === 'style' ? (b => styleOf(b) || 'Other / unknown') : view === 'type' ? (b => b.type || 'Other') : (b => b.distillery || 'Unknown distillery');
     const groups = {};
     list.forEach(b => { const g = keyOf(b); (groups[g] = groups[g] || []).push(b); });
-    el.innerHTML = Object.keys(groups).sort().map(g => sec(view + ':' + g, g, groups[g].length, stacks(groups[g]).map(rowHTML).join(''))).join('');
+    const ord = k => view === 'style' ? (STYLES.indexOf(k) + 1 || 99) : 0;
+    el.innerHTML = unkNote + Object.keys(groups).sort((a, c) => ord(a) - ord(c) || a.localeCompare(c)).map(g => sec(view + ':' + g, g, groups[g].length, stacks(groups[g]).map(rowHTML).join(''))).join('');
   }
   bindSwipes();
 }
@@ -463,7 +504,7 @@ async function claude(content, maxTokens, opts) {
   return out;
 }
 const imgPart = d => ({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: d.split(',')[1] } });
-const ID_SCHEMA = `Return ONLY JSON: {"bottles":[{"name":"full product name as on the label incl. edition, e.g. Eagle Rare 10 Year","distillery":"distillery or producer","type":"one of ${TYPES.join(', ')}","proof":number or null,"age":"e.g. 10 yr, or NAS","mashBill":"published mash bill e.g. 75% corn / 13% rye / 12% malted barley, or the known recipe name; empty string if unknown","batch":"batch, barrel number, store pick, or release year if visible, else empty","msrp":typical US retail price in USD as number or null,"fill":estimated liquid level 0-100,"sealed":true if the seal or capsule looks intact or you cannot tell,"count":number of identical bottles,"confidence":0-1}]}`;
+const ID_SCHEMA = `Return ONLY JSON: {"bottles":[{"name":"full product name as on the label incl. edition, e.g. Eagle Rare 10 Year","distillery":"distillery or producer","type":"one of ${TYPES.join(', ')}","proof":number or null,"age":"e.g. 10 yr, or NAS","mashBill":"published mash bill e.g. 75% corn / 13% rye / 12% malted barley, or the known recipe name; empty string if unknown","style":"mash bill style, one of Traditional (bourbon under ~20% rye), Wheated, High-Rye (bourbon ~20%+ rye), Rye (rye whiskey), or empty if not American whiskey","batch":"batch, barrel number, store pick, or release year if visible, else empty","msrp":typical US retail price in USD as number or null,"fill":estimated liquid level 0-100,"sealed":true if the seal or capsule looks intact or you cannot tell,"count":number of identical bottles,"confidence":0-1}]}`;
 async function identifyPhoto(dataUrl) {
   const p = `You are a whiskey expert cataloging a bourbon collection. Identify EVERY distinct whiskey bottle visible in this photo (one or many). Read the labels; use your knowledge for details not printed on the label. Group identical bottles using count. If there are no whiskey bottles, return {"bottles":[]}. ${ID_SCHEMA}`;
   return (await claude([imgPart(dataUrl), { type: 'text', text: p }])).bottles || [];
@@ -475,9 +516,9 @@ async function identifyText(names) {
 async function researchBottle(name) {
   const p = `You are a whiskey researcher helping the owner catalog their collection. They typed: "${name}".
 Search the web to find this exact product and verify its details: prefer the producer's official site, then reputable sources (Breaking Bourbon, Whisky Advocate, Distiller, Bourbon Culture, The Whiskey Wash). If the name is ambiguous (for example several expressions or annual releases), pick the most likely current core release and list the others in "alternatives".
-Fields: name = official full product name; distillery = who distills it (note sourced whiskey, e.g. "MGP (sourced) for Redemption"); proof; age statement; mashBill = published recipe; batch = release year/batch only if the typed name specifies one; msrp = current typical US retail; about = 2-3 sentences: what it is, notable facts (barrel entry proof, finish, allocation status), and the official tasting notes.
+Fields: name = official full product name; distillery = who distills it (note sourced whiskey, e.g. "MGP (sourced) for Redemption"); proof; age statement; mashBill = published recipe; style = mash bill style: Traditional (bourbon under ~20% rye), Wheated (wheat as secondary grain), High-Rye (bourbon ~20%+ rye), or Rye (rye whiskey 51%+ rye); batch = release year/batch only if the typed name specifies one; msrp = current typical US retail; about = 2-3 sentences: what it is, notable facts (barrel entry proof, finish, allocation status), and the official tasting notes.
 After researching, output your answer as a single JSON object in a \`\`\`json code block, with no other text after it:
-{"bottles":[{"name":"","distillery":"","type":"one of ${TYPES.join(', ')}","proof":number or null,"age":"e.g. 10 yr, or NAS","mashBill":"","batch":"","msrp":number or null,"about":"","sealed":true,"fill":100,"count":1,"confidence":0-1}],"alternatives":["other product names the owner may have meant"]}`;
+{"bottles":[{"name":"","distillery":"","type":"one of ${TYPES.join(', ')}","proof":number or null,"age":"e.g. 10 yr, or NAS","mashBill":"","style":"Traditional, Wheated, High-Rye, Rye, or empty","batch":"","msrp":number or null,"about":"","sealed":true,"fill":100,"count":1,"confidence":0-1}],"alternatives":["other product names the owner may have meant"]}`;
   try {
     const r = await claude([{ type: 'text', text: p }], 6000, { search: true });
     (r.bottles || []).forEach(b => { b.sources = r.__sources; b.researched = true; });
@@ -487,6 +528,21 @@ After researching, output your answer as a single JSON object in a \`\`\`json co
     // web search disabled for this API org: fall back to built-in knowledge
     const r = await identifyText([name]);
     return { bottles: r, alternatives: [], note: 'Web search is turned off for this API key (enable it at platform.claude.com > Settings). Used built-in knowledge instead.' };
+  }
+}
+async function classifyStyles() {
+  const todo = active().filter(b => !styleOf(b));
+  const uniq = [...new Map(todo.map(b => [sameKey(b), b])).values()];
+  for (let i = 0; i < uniq.length; i += 60) {
+    const chunk = uniq.slice(i, i + 60);
+    const p = `Classify each whiskey by mash bill style. Use exactly one of: Traditional (bourbon with low rye, under about 20% rye, e.g. Buffalo Trace Mash #1, Jim Beam, Wild Turkey), Wheated (bourbon with wheat as secondary grain, e.g. Weller, Maker's Mark, Larceny), High-Rye (bourbon with about 20% or more rye, e.g. Four Roses B mash, Bulleit, Old Grand-Dad, Buffalo Trace Mash #2 like Blanton's), Rye (rye whiskey, 51%+ rye), or "" if not an American whiskey or truly unknown.
+Bottles (key | name | distillery | mash bill):
+${chunk.map(b => `${b.id} | ${b.name} | ${b.distillery} | ${b.mashBill}`).join('\n')}
+Return ONLY JSON: {"styles":{"<key>":"Traditional|Wheated|High-Rye|Rye|"}}`;
+    const r = await claude([{ type: 'text', text: p }], 3000);
+    const upd = [];
+    chunk.forEach(b => { const st = (r.styles || {})[b.id]; if (STYLES.includes(st)) active().filter(x => sameKey(x) === sameKey(b)).forEach(x => { x.style = st; upd.push(x); }); });
+    await saveBottles(upd);
   }
 }
 async function matchEmpties(dataUrl) {
@@ -625,7 +681,8 @@ function renderPending() {
         <label class="f">Type<select data-pf="${i}|type">${TYPES.map(t => `<option ${t === d.type ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
         <label class="f">Proof<input inputmode="decimal" data-pf="${i}|proof" value="${d.proof || ''}"></label>
         <label class="f">Age<input data-pf="${i}|age" value="${esc(d.age || '')}"></label>
-        <label class="f full">Mash bill<input data-pf="${i}|mashBill" value="${esc(d.mashBill || '')}"></label>
+        <label class="f">Mash bill<input data-pf="${i}|mashBill" value="${esc(d.mashBill || '')}"></label>
+        <label class="f">Mash bill style<select data-pf="${i}|style"><option value="">—</option>${STYLES.map(x => `<option ${x === (STYLES.includes(d.style) ? d.style : inferStyle(d)) ? 'selected' : ''}>${x}</option>`).join('')}</select></label>
         <label class="f full">Batch / barrel / pick<input data-pf="${i}|batch" value="${esc(d.batch || '')}"></label>
       </div></div>`;
   }).join('');
@@ -638,7 +695,7 @@ async function savePending() {
     const d = p.data, open = d.sealed === false;
     for (let k = 0; k < p.qty; k++) out.push(normalize({
       name: d.name || 'Unknown bottle', distillery: d.distillery || '', type: TYPES.includes(d.type) ? d.type : 'Bourbon',
-      proof: num(d.proof), age: d.age || '', mashBill: d.mashBill || '', batch: d.batch || '', msrp: num(d.msrp),
+      proof: num(d.proof), age: d.age || '', mashBill: d.mashBill || '', style: STYLES.includes(d.style) ? d.style : '', batch: d.batch || '', msrp: num(d.msrp),
       price: p.price != null ? p.price : null, purchaseDate: date, location: loc, status: open ? 'open' : 'sealed',
       fill: open ? Math.max(1, Math.min(100, Math.round(num(d.fill) || 100))) : 100, openedAt: open ? Date.now() : null, photo: p.photo || '',
       about: d.about || '', sources: d.sources || []
@@ -706,7 +763,8 @@ function detailSheet(id) {
       <label class="f">Type<select data-d="type">${TYPES.map(t => `<option ${t === b.type ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
       <label class="f">Proof<input inputmode="decimal" data-d="proof" value="${b.proof || ''}"></label>
       <label class="f">Age<input data-d="age" value="${esc(b.age)}"></label>
-      <label class="f full">Mash bill<input data-d="mashBill" value="${esc(b.mashBill)}"></label>
+      <label class="f">Mash bill<input data-d="mashBill" value="${esc(b.mashBill)}"></label>
+      <label class="f">Mash bill style<select data-d="style"><option value="">${inferStyle(b) ? 'Auto (' + inferStyle(b) + ')' : '—'}</option>${STYLES.map(x => `<option ${x === b.style ? 'selected' : ''}>${x}</option>`).join('')}</select></label>
       <label class="f full">Batch / barrel / pick<input data-d="batch" value="${esc(b.batch)}"></label>
       <label class="f">Price paid<input inputmode="decimal" data-d="price" value="${b.price != null ? b.price : ''}" placeholder="${b.msrp ? 'MSRP ~$' + Math.round(b.msrp) : '$'}"></label>
       <label class="f">Purchase date<input type="date" data-d="purchaseDate" value="${esc(b.purchaseDate)}"></label>
@@ -737,7 +795,7 @@ function detailSheet(id) {
       const r = await researchBottle(nm); found = r.bottles[0];
       if (!found) throw new Error('Nothing found. Check the name and try again.');
       const set = (k, v) => { const el = $('#sheet').querySelector(`[data-d=${k}]`); if (el && v != null && v !== '') el.value = v; };
-      set('name', found.name); set('distillery', found.distillery); set('proof', found.proof); set('age', found.age); set('mashBill', found.mashBill); if (found.batch) set('batch', found.batch);
+      set('name', found.name); set('distillery', found.distillery); set('proof', found.proof); set('age', found.age); set('mashBill', found.mashBill); if (STYLES.includes(found.style)) set('style', found.style); if (found.batch) set('batch', found.batch);
       if (TYPES.includes(found.type)) set('type', found.type);
       $('#dAbout').innerHTML = (found.about ? `<div class="about">${esc(found.about)}</div>` : '') + srcHTML(found.sources);
       setStatus('#dStatus', (r.note ? esc(r.note) + ' ' : '') + 'Details filled in. Review, then tap Save.', !!r.note);
@@ -754,7 +812,7 @@ function detailSheet(id) {
     const kill = !b.archived && u.fill <= 0;
     if (u.location && !S.locations.includes(u.location)) { S.locations.push(u.location); saveS(); }
     // descriptive details go to every copy of this bottle; price/date/location to its identical stack; status/fill stay per bottle
-    const DESC = ['name', 'distillery', 'type', 'proof', 'age', 'mashBill', 'batch', 'rating', 'notes', 'about', 'sources', 'msrp'], LOGI = ['price', 'purchaseDate', 'location'];
+    const DESC = ['name', 'distillery', 'type', 'proof', 'age', 'mashBill', 'style', 'batch', 'rating', 'notes', 'about', 'sources', 'msrp'], LOGI = ['price', 'purchaseDate', 'location'];
     const others = b.archived ? [] : active().filter(x => x.id !== b.id && sameKey(x) === sameKey(b));
     const share = x => { const o = { ...x }; DESC.forEach(k => o[k] = u[k]); if (stackKey(x) === stackKey(b)) LOGI.forEach(k => o[k] = u[k]); return o; };
     const want = $('#dQty') ? Math.max(1, Math.min(99, Math.round(num($('#dQty').value) || 1))) : 0;
@@ -790,7 +848,7 @@ function renderSettings() {
   $('#bkInfo').textContent = `${bottles.length} records stored on this device. ` + (d === null ? 'Never backed up.' : `Last backup ${d === 0 ? 'today' : d + ' day' + (d === 1 ? '' : 's') + ' ago'}.`);
 }
 function download(name, text, type) { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; document.body.appendChild(a); a.click(); a.remove(); }
-const CSV_COLS = ['name', 'distillery', 'type', 'proof', 'age', 'mashBill', 'batch', 'price', 'msrp', 'purchaseDate', 'location', 'status', 'fill', 'rating', 'notes', 'about', 'archived', 'finishedAt'];
+const CSV_COLS = ['name', 'distillery', 'type', 'proof', 'age', 'mashBill', 'style', 'batch', 'price', 'msrp', 'purchaseDate', 'location', 'status', 'fill', 'rating', 'notes', 'about', 'archived', 'finishedAt'];
 function toCSV() {
   const q = v => { v = v == null ? '' : String(v); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
   return [CSV_COLS.join(',')].concat(bottles.map(b => CSV_COLS.map(c => q(c === 'finishedAt' && b[c] ? new Date(b[c]).toLocaleDateString('en-CA') : b[c])).join(','))).join('\n');
@@ -824,16 +882,18 @@ document.querySelector('.tabs').onclick = e => { const t = e.target.dataset.tab;
 $('#q').addEventListener('input', renderShelf);
 $('#fq').addEventListener('input', renderFinished);
 $('#views').onclick = e => { const v = e.target.dataset.view; if (!v) return; view = v; localStorage.setItem('bl.view', v); renderShelf(); };
+$('#styleChips').onclick = e => { const c = e.target.closest('[data-st]'); if (!c) return; styleF = styleF === c.dataset.st ? '' : c.dataset.st; renderShelf(); };
 $('#chips').onclick = e => { const f = e.target.dataset.f; if (f == null) return; filter = filter === f ? '' : f; renderShelf(); };
 $('#selBtn').onclick = () => { selectMode = !selectMode; selected.clear(); if (selectMode) closedSecs.clear(); render(); };
 $('#toastUndo').onclick = async () => { const f = undoFn; undoFn = null; $('#toast').classList.remove('show'); if (f) await f(); };
 document.addEventListener('click', e => {
-  const t = e.target.closest('[data-guide],[data-pastekey],[data-gotab],[data-empty],[data-open],[data-detail],[data-rebuy],.sechead,[data-close],[data-q],[data-pedit],[data-alt],#bAdd,#bSnapEmpty,#bCancel,#bOpenSel,#bEmptySel,#bDelSel,[data-sq],#pSave,#eGo');
+  const t = e.target.closest('#classifyGo,[data-guide],[data-pastekey],[data-gotab],[data-empty],[data-open],[data-detail],[data-rebuy],.sechead,[data-close],[data-q],[data-pedit],[data-alt],#bAdd,#bSnapEmpty,#bCancel,#bOpenSel,#bEmptySel,#bDelSel,[data-sq],#pSave,#eGo');
   if (!t) return; const d = t.dataset;
   if (d.sq) { const [id, dv] = d.sq.split('|'), b = bottles.find(x => x.id === id), k = stackKey(b), n = active().filter(x => stackKey(x) === k).length;
     const v = (selected.get(k) || 0) + +dv; v <= 0 ? selected.delete(k) : selected.set(k, Math.min(n, v)); renderShelf(); return renderBar(); }
   if (d.guide !== undefined) return guideSheet();
   if (d.pastekey) { const el = $(d.pastekey); (navigator.clipboard && navigator.clipboard.readText ? navigator.clipboard.readText() : Promise.reject()).then(t => { el.value = t.trim(); el.focus(); }).catch(() => { el.focus(); toast('Long-press the box and tap Paste'); }); return; }
+  if (t.id === 'classifyGo') { t.disabled = true; t.innerHTML = '<span class="spin"></span>Sorting…'; classifyStyles().then(() => { renderShelf(); toast('Mash bill styles added'); }).catch(err => { renderShelf(); toast(err.message); }); return; }
   if (d.gotab) { closeSheet(); tab = d.gotab; return render(); }
   if (d.empty) return emptyBottles([d.empty]);
   if (d.open) return openBottles([d.open]);
