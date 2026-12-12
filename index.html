@@ -40,6 +40,9 @@ h1 span{color:var(--amber)}
 .chip{flex:none;border:1px solid var(--line);background:none;border-radius:99px;padding:5px 11px;font-size:13px;color:var(--mut);cursor:pointer}
 .chip.on{border-color:var(--amber);color:var(--amber2);background:#2d2014}
 .count{font-size:13px;color:var(--mut);margin:8px 2px 4px}
+.views{display:flex;gap:6px;align-items:center;overflow-x:auto;padding:6px 0 2px;scrollbar-width:none}
+.vbtn{flex:none;border:0;background:none;color:var(--mut);font-size:13px;padding:4px 6px;border-bottom:2px solid transparent;cursor:pointer}
+.vbtn.on{color:var(--amber2);border-bottom-color:var(--amber)}
 .sec{margin:10px 0}
 .sechead{display:flex;align-items:center;gap:8px;padding:9px 4px;cursor:pointer;user-select:none;font-weight:700;border-bottom:1px solid var(--line)}
 .sechead .n{color:var(--mut);font-weight:500;font-size:13px}
@@ -100,6 +103,8 @@ textarea{min-height:60px;resize:vertical}
 .bigpick input{display:none}
 .or{text-align:center;color:var(--mut);font-size:12px;margin:10px 0}
 .status{font-size:13px;color:var(--amber2);margin:10px 0;min-height:18px}
+.status.err:not(:empty){background:#3a1915;border:1px solid #7a3328;border-radius:10px;padding:8px 10px}
+.warn{background:#3a2a12;border:1px solid var(--amber);border-radius:10px;padding:10px;font-size:13px;margin-bottom:10px}
 .err{color:#ff9c90}
 .stars{display:flex;gap:2px}
 .stars button{background:none;border:0;font-size:24px;color:#5b4a36;padding:0 2px;cursor:pointer}
@@ -121,9 +126,9 @@ input[type=range]{accent-color:var(--amber);width:100%}
 </head>
 <body>
 <header><div class="wrap">
-  <div class="top"><h1>🥃 Bourbon <span>Ledger</span></h1><div class="stamp" id="stamp">build v3 · 2026-12-11</div></div>
+  <div class="top"><h1>🥃 Bourbon <span>Ledger</span></h1><div class="stamp" id="stamp">build v4 · 2026-12-11</div></div>
   <div class="tabs">
-    <button class="on" data-tab="shelf">Shelf</button>
+    <button class="on" data-tab="shelf">My Collection</button>
     <button data-tab="finished">Finished</button>
     <button data-tab="settings">Settings</button>
   </div>
@@ -134,6 +139,7 @@ input[type=range]{accent-color:var(--amber);width:100%}
       <button class="btn" id="selBtn">Select</button>
     </div>
     <div class="chips" id="chips"></div>
+    <div class="views" id="views"></div>
   </div>
 </div></header>
 
@@ -146,6 +152,7 @@ input[type=range]{accent-color:var(--amber);width:100%}
     <label class="f"><input id="sKey" type="password" placeholder="sk-ant-..." autocomplete="off"></label>
     <div class="btnrow"><button class="btn" id="sKeyShow">Show</button><button class="btn pri" id="sKeySave">Save key</button><button class="btn" id="sKeyTest">Test</button></div>
     <div class="status" id="sKeyStatus"></div>
+    <div class="hint" id="sLastErr"></div>
     <h3>AI model</h3>
     <label class="f"><select id="sModel">
       <option value="claude-sonnet-5-5">Claude Sonnet 5.5 (best balance, recommended)</option>
@@ -178,7 +185,7 @@ input[type=range]{accent-color:var(--amber);width:100%}
 
 <script>
 'use strict';
-const BUILD = 'build v3 · 2026-12-11';
+const BUILD = 'build v4 · 2026-12-11';
 const TYPES = ['Bourbon','Wheated Bourbon','Rye','Tennessee Whiskey','American Whiskey','American Single Malt','Scotch','Irish','Japanese','Canadian','Other'];
 const $ = s => document.querySelector(s);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -217,7 +224,7 @@ function normalize(b) {
 }
 
 /* ---------- state ---------- */
-let tab = 'shelf', filter = '', selectMode = false, selected = new Set(), openSecs = new Set(['__open']);
+let view = localStorage.getItem('bl.view') || 'az', tab = 'shelf', filter = '', selectMode = false, selected = new Set(), openSecs = new Set(['__open']), closedSecs = new Set();
 
 /* ---------- rendering ---------- */
 const active = () => bottles.filter(b => !b.archived);
@@ -253,8 +260,12 @@ function stacks(list) {
   list.forEach(b => { const k = stackKey(b); if (!m.has(k)) m.set(k, []); m.get(k).push(b); });
   return [...m.values()].map(s => s.sort((a, c) => a.fill - c.fill)).sort((a, c) => a[0].name.localeCompare(c[0].name));
 }
+function renderViews() {
+  const V = [['az', 'A–Z'], ['dist', 'By distillery'], ['type', 'By type'], ['loc', 'By location']];
+  $('#views').innerHTML = '<span class="hint">View:</span> ' + V.map(([k, l]) => `<button class="vbtn ${view === k ? 'on' : ''}" data-view="${k}">${l}</button>`).join('');
+}
 function renderShelf() {
-  renderStats(); renderChips();
+  renderStats(); renderChips(); renderViews();
   const q = $('#q').value.trim().toLowerCase();
   let list = active().filter(b => matches(b, q));
   if (filter === 'open') list = list.filter(b => b.status === 'open');
@@ -264,25 +275,22 @@ function renderShelf() {
   const el = $('#shelfList');
   if (!bottles.length) {
     $('#shelfCount').textContent = '';
-    el.innerHTML = `<div class="emptystate"><div style="font-size:44px">🥃</div><p><b>Your shelf is empty.</b></p><p>Tap <b>Add bottles</b> below and photograph a bottle — or a whole shelf at once. The AI identifies every bottle in the photo.</p><p class="hint">First add your Claude API key in Settings.</p></div>`;
+    el.innerHTML = `<div class="emptystate"><div style="font-size:44px">🥃</div><p><b>Your collection is empty.</b></p><p>Tap <b>Add bottles</b> below. Type a bottle name to research it, or photograph a bottle or a whole shelf.</p><p>Everything you add is listed right here.</p>${S.apiKey ? '' : '<p class="hint">Research and photo ID need your Claude API key: <b>Settings</b> tab.</p>'}</div>`;
     return;
   }
   $('#shelfCount').textContent = `${list.length} bottle${list.length === 1 ? '' : 's'}${q || filter ? ' match' : ''}`;
   if (!list.length) { el.innerHTML = '<div class="emptystate">No bottles match. Clear the search or filter.</div>'; return; }
-  if (q || filter) { el.innerHTML = stacks(list).map(rowHTML).join(''); }
+  if (view === 'az') { el.innerHTML = stacks(list).map(rowHTML).join(''); }
   else {
-    const open = list.filter(b => b.status === 'open');
+    const keyOf = view === 'loc' ? (b => b.location || 'No location set') : view === 'type' ? (b => b.type || 'Other') : (b => b.distillery || 'Unknown distillery');
     const groups = {};
-    list.filter(b => b.status !== 'open').forEach(b => { const g = b.distillery || 'Unknown distillery'; (groups[g] = groups[g] || []).push(b); });
-    let html = sec('__open', 'Open bottles', open.length, stacks(open).map(rowHTML).join('') || '<div class="hint" style="padding:10px">No open bottles.</div>');
-    html += '<div class="count" style="margin-top:16px">Sealed, by distillery</div>';
-    Object.keys(groups).sort().forEach(g => { html += sec(g, g, groups[g].length, stacks(groups[g]).map(rowHTML).join('')); });
-    el.innerHTML = html;
+    list.forEach(b => { const g = keyOf(b); (groups[g] = groups[g] || []).push(b); });
+    el.innerHTML = Object.keys(groups).sort().map(g => sec(view + ':' + g, g, groups[g].length, stacks(groups[g]).map(rowHTML).join(''))).join('');
   }
   bindSwipes();
 }
 function sec(key, title, n, body) {
-  return `<div class="sec ${openSecs.has(key) ? '' : 'closed'}" data-sec="${esc(key)}"><div class="sechead">${esc(title)} <span class="n">${n}</span><span class="car">▾</span></div><div class="secbody">${body}</div></div>`;
+  return `<div class="sec ${closedSecs.has(key) ? 'closed' : ''}" data-sec="${esc(key)}"><div class="sechead">${esc(title)} <span class="n">${n}</span><span class="car">▾</span></div><div class="secbody">${body}</div></div>`;
 }
 function renderFinished() {
   const q = $('#fq').value.trim().toLowerCase();
@@ -383,6 +391,7 @@ function scaled(img, max, q) {
 }
 
 /* ---------- Claude API ---------- */
+function logErr(m) { S.lastError = new Date().toLocaleString() + ' · ' + m; saveS(); }
 function parseJSON(text) {
   const fences = [...text.matchAll(/```(?:json)?\s*([\s\S]*?)```/g)].map(m => m[1]);
   const tries = fences.reverse().concat([(text.match(/\{[\s\S]*\}/) || [''])[0]]);
@@ -398,19 +407,22 @@ async function claude(content, maxTokens, opts) {
   for (let round = 0; round < 4; round++) {
     const body = { model: S.model, max_tokens: maxTokens || 4000, messages };
     if (opts.search) body.tools = [{ type: 'web_search_20250305', name: 'web_search', max_uses: opts.maxSearches || 4 }];
-    const r = await fetch('https://api.anthropic.com/v1/messages', {
-      method: 'POST',
+    const ctl = new AbortController(), tm = setTimeout(() => ctl.abort(), 120000);
+    let r;
+    try { r = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST', signal: ctl.signal,
       headers: { 'x-api-key': S.apiKey, 'anthropic-version': '2023-06-01', 'content-type': 'application/json', 'anthropic-dangerous-direct-browser-access': 'true' },
       body: JSON.stringify(body)
-    });
+    }); } catch (e) { clearTimeout(tm); logErr(e.name === 'AbortError' ? 'Timed out after 2 minutes' : 'Network: ' + e.message); throw new Error(e.name === 'AbortError' ? 'The lookup timed out. Try again.' : 'Could not reach Claude (' + e.message + '). Check your connection.'); }
+    clearTimeout(tm);
     const j = await r.json().catch(() => ({}));
-    if (!r.ok) { const e = new Error((j.error && j.error.message) || ('API error ' + r.status)); e.status = r.status; throw e; }
+    if (!r.ok) { const msg = (j.error && j.error.message) || ('API error ' + r.status); logErr(r.status + ': ' + msg); const e = new Error(r.status === 401 ? 'Your API key was rejected. Re-check it in Settings.' : msg); e.status = r.status; throw e; }
     blocks.push(...(j.content || []));
     if (j.stop_reason !== 'pause_turn') break;
     messages.push({ role: 'assistant', content: j.content });  // long search turn: let Claude continue
   }
   const text = blocks.filter(c => c.type === 'text').map(c => c.text).join('');
-  const out = parseJSON(text);
+  let out; try { out = parseJSON(text); } catch (e) { logErr('Unreadable reply: ' + text.slice(0, 200)); throw e; }
   const src = new Map();
   blocks.forEach(c => (c.citations || []).forEach(ct => { if (ct.url && !src.has(ct.url)) src.set(ct.url, ct.title || ct.url); }));
   out.__sources = [...src].slice(0, 6).map(([url, title]) => ({ url, title }));
@@ -461,6 +473,7 @@ function addSheet() {
   pending = [];
   const locs = S.locations.map(l => `<option ${l === S.lastLocation ? 'selected' : ''}>${esc(l)}</option>`).join('');
   openSheet(`<h2>Add bottles<button class="x" data-close>×</button></h2>
+    ${S.apiKey ? '' : `<div class="warn">No Claude API key yet, so research and photo ID are off. Bottles you type are added by name only. <button class="btn" data-gotab="settings" style="margin-top:6px">Add key in Settings</button></div>`}
     <form id="pForm" class="searchrow" style="margin:0 0 4px">
       <input class="search" id="pText" type="search" enterkeyhint="search" autocomplete="off" placeholder="Type a bottle name, e.g. Weller 12">
       <button class="btn pri" id="pTextGo" type="submit">🔎 Research</button>
@@ -468,17 +481,17 @@ function addSheet() {
     <div class="hint">Searches the web for distillery, proof, age, mash bill, price and tasting notes. Separate several names with commas.</div>
     <div class="status" id="pStatus"></div>
     <div id="pAlt"></div>
-    <div class="or">— or snap it —</div>
-    <div class="bigpick">
-      <label>📷 Take photo<small>One bottle or a whole shelf</small><input type="file" accept="image/*" capture="environment" id="pCam"></label>
-      <label>🖼️ Choose photos<small>Pick several at once</small><input type="file" accept="image/*" multiple id="pLib"></label>
-    </div>
     <div id="pShared" style="display:none" class="card"><div class="grid">
       <label class="f">Location<select id="pLoc"><option value="">—</option>${locs}</select></label>
       <label class="f">Purchase date<input type="date" id="pDate" value="${today()}"></label>
     </div></div>
     <div id="pList"></div>
-    <div class="btnrow" id="pSaveRow" style="display:none"><button class="btn pri" id="pSave">Add</button></div>`);
+    <div class="btnrow" id="pSaveRow" style="display:none"><button class="btn pri" id="pSave">Add</button></div>
+    <div class="or">— or snap it —</div>
+    <div class="bigpick">
+      <label>📷 Take photo<small>One bottle or a whole shelf</small><input type="file" accept="image/*" capture="environment" id="pCam"></label>
+      <label>🖼️ Choose photos<small>Pick several at once</small><input type="file" accept="image/*" multiple id="pLib"></label>
+    </div>`);
   $('#pCam').onchange = e => runPhotos([...e.target.files]);
   $('#pLib').onchange = e => runPhotos([...e.target.files]);
   $('#pForm').onsubmit = e => { e.preventDefault(); runText(); };
@@ -502,8 +515,8 @@ async function runText(override) {
   const names = (override ? [override] : $('#pText').value.split(/[\n;,]+/)).map(x => x.trim()).filter(Boolean);
   if (!names.length) return;
   $('#pAlt').innerHTML = '';
-  if (!S.apiKey) { names.forEach(n => pending.push({ data: { name: n, sealed: true, fill: 100 }, qty: 1, on: true, photo: '' })); $('#pText').value = ''; setStatus('#pStatus', 'Added by name only. Add your Claude API key in Settings to research details.', true); renderPending(); return; }
-  $('#pTextGo').disabled = true;
+  if (!S.apiKey) { names.forEach(n => pending.push({ data: { name: n, sealed: true, fill: 100 }, qty: 1, on: true, photo: '' })); $('#pText').value = ''; setStatus('#pStatus', 'No API key, so no research. Review below and tap Add to save by name only.', true); renderPending(); return; }
+  $('#pTextGo').disabled = true; $('#pTextGo').innerHTML = '<span class="spin"></span>Working';
   const alts = [], notes = [];
   for (let i = 0; i < names.length; i++) {
     setStatus('#pStatus', `<span class="spin"></span>Researching ${esc(names[i])}${names.length > 1 ? ` (${i + 1} of ${names.length})` : ''}… about 15–30 seconds`);
@@ -516,7 +529,8 @@ async function runText(override) {
     } catch (e) { notes.push(`${names[i]}: ${e.message}`); }
     renderPending();
   }
-  $('#pTextGo').disabled = false; $('#pText').value = '';
+  $('#pTextGo').disabled = false; $('#pTextGo').innerHTML = '🔎 Research'; $('#pText').value = '';
+  const first = document.querySelector('#pList .card:last-child'); if (first) first.scrollIntoView({ block: 'nearest' });
   setStatus('#pStatus', esc([...new Set(notes)].join(' ')), notes.length > 0);
   if (alts.length) $('#pAlt').innerHTML = `<div class="hint">Not the right one? Did you mean:</div><div class="chips">${[...new Set(alts)].slice(0, 6).map(a => `<button class="chip" data-alt="${esc(a)}">${esc(a)}</button>`).join('')}</div>`;
 }
@@ -701,6 +715,7 @@ function detailSheet(id) {
 
 /* ---------- settings / backup ---------- */
 function renderSettings() {
+  $('#sLastErr').textContent = S.lastError ? 'Last API error: ' + S.lastError : '';
   $('#sKey').value = S.apiKey; $('#sModel').value = S.model; $('#sLocs').value = S.locations.join(', ');
   const d = S.lastBackup ? Math.floor((Date.now() - S.lastBackup) / 864e5) : null;
   $('#bkInfo').textContent = `${bottles.length} records stored on this device. ` + (d === null ? 'Never backed up.' : `Last backup ${d === 0 ? 'today' : d + ' day' + (d === 1 ? '' : 's') + ' ago'}.`);
@@ -739,17 +754,19 @@ async function importFile(file) {
 document.querySelector('.tabs').onclick = e => { const t = e.target.dataset.tab; if (t) { tab = t; selectMode = false; selected.clear(); render(); } };
 $('#q').addEventListener('input', renderShelf);
 $('#fq').addEventListener('input', renderFinished);
+$('#views').onclick = e => { const v = e.target.dataset.view; if (!v) return; view = v; localStorage.setItem('bl.view', v); renderShelf(); };
 $('#chips').onclick = e => { const f = e.target.dataset.f; if (f == null) return; filter = filter === f ? '' : f; renderShelf(); };
-$('#selBtn').onclick = () => { selectMode = !selectMode; selected.clear(); if (selectMode) { document.querySelectorAll('.sec').forEach(s => openSecs.add(s.dataset.sec)); } render(); };
+$('#selBtn').onclick = () => { selectMode = !selectMode; selected.clear(); if (selectMode) closedSecs.clear(); render(); };
 $('#toastUndo').onclick = async () => { const f = undoFn; undoFn = null; $('#toast').classList.remove('show'); if (f) await f(); };
 document.addEventListener('click', e => {
-  const t = e.target.closest('[data-empty],[data-open],[data-detail],[data-rebuy],.sechead,[data-close],[data-q],[data-pedit],[data-alt],#bAdd,#bSnapEmpty,#bCancel,#bOpenSel,#bEmptySel,#pSave,#eGo');
+  const t = e.target.closest('[data-gotab],[data-empty],[data-open],[data-detail],[data-rebuy],.sechead,[data-close],[data-q],[data-pedit],[data-alt],#bAdd,#bSnapEmpty,#bCancel,#bOpenSel,#bEmptySel,#pSave,#eGo');
   if (!t) return; const d = t.dataset;
+  if (d.gotab) { closeSheet(); tab = d.gotab; return render(); }
   if (d.empty) return emptyBottles([d.empty]);
   if (d.open) return openBottles([d.open]);
   if (d.rebuy) return rebuy(d.rebuy);
   if (d.detail) { if (selectMode) { const cb = t.parentElement.querySelector('[data-sel]'); if (cb) { cb.checked = !cb.checked; cb.dispatchEvent(new Event('change', { bubbles: true })); } return; } return detailSheet(d.detail); }
-  if (t.classList.contains('sechead')) { const s = t.parentElement, k = s.dataset.sec; s.classList.toggle('closed'); s.classList.contains('closed') ? openSecs.delete(k) : openSecs.add(k); return; }
+  if (t.classList.contains('sechead')) { const s = t.parentElement, k = s.dataset.sec; s.classList.toggle('closed'); s.classList.contains('closed') ? closedSecs.add(k) : closedSecs.delete(k); return; }
   if (d.close !== undefined) return closeSheet();
   if (d.q) { const [i, dv] = d.q.split('|').map(Number); pending[i].qty = Math.max(1, pending[i].qty + dv); return renderPending(); }
   if (d.alt) { pending = pending.filter(p => !p.data.researched || p !== pending[pending.length - 1]); renderPending(); return runText(d.alt); }
@@ -784,7 +801,7 @@ $('#sKeyShow').onclick = () => { const k = $('#sKey'); k.type = k.type === 'pass
 $('#sKeySave').onclick = () => { S.apiKey = $('#sKey').value.trim(); saveS(); setStatus('#sKeyStatus', S.apiKey ? 'Key saved on this device.' : 'Key removed.'); };
 $('#sKeyTest').onclick = async () => {
   S.apiKey = $('#sKey').value.trim(); saveS(); setStatus('#sKeyStatus', '<span class="spin"></span>Testing…');
-  try { const r = await identifyText(['Buffalo Trace']); setStatus('#sKeyStatus', `Works. Test lookup: ${esc(r[0] && r[0].name)} by ${esc(r[0] && r[0].distillery)}.`); }
+  try { const r = await identifyText(['Buffalo Trace']); setStatus('#sKeyStatus', `Key works. Test lookup: ${esc(r[0] && r[0].name)} by ${esc(r[0] && r[0].distillery)}.`); }
   catch (e) { setStatus('#sKeyStatus', esc(e.message), true); }
 };
 $('#sModel').addEventListener('change', e => { S.model = e.target.value; saveS(); });
