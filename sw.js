@@ -1,4 +1,4 @@
-const CACHE_NAME = 'bourbon-ledger-v2';
+const CACHE_NAME = 'bourbon-ledger-v3';
 const ASSETS = ["./", "./index.html", "./manifest.json", "./icons/icon-72x72.png", "./icons/icon-96x96.png", "./icons/icon-128x128.png", "./icons/icon-144x144.png", "./icons/icon-152x152.png", "./icons/icon-192x192.png", "./icons/icon-384x384.png", "./icons/icon-512x512.png"];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE_NAME).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x !== CACHE_NAME).map(x => caches.delete(x)))).then(() => self.clients.claim())); });

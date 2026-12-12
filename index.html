@@ -110,6 +110,9 @@ input[type=range]{accent-color:var(--amber);width:100%}
 .set h3{font-size:14px;margin:18px 0 6px;color:var(--amber2)}
 .set p{color:var(--mut);font-size:13px;margin:4px 0 8px}
 .hint{font-size:12px;color:var(--mut)}
+.about{font-size:13px;line-height:1.45;margin:8px 0 4px;color:#e2d3bf}
+.srcs{font-size:11.5px;color:var(--mut);margin-bottom:4px}
+.srcs a{color:var(--amber2)}
 .page{display:none}.page.on{display:block}
 .prev{width:100%;max-height:160px;object-fit:contain;border-radius:10px;background:#000;margin-bottom:6px}
 .btnrow{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
@@ -118,7 +121,7 @@ input[type=range]{accent-color:var(--amber);width:100%}
 </head>
 <body>
 <header><div class="wrap">
-  <div class="top"><h1>🥃 Bourbon <span>Ledger</span></h1><div class="stamp" id="stamp">build v2 · 2026-12-11</div></div>
+  <div class="top"><h1>🥃 Bourbon <span>Ledger</span></h1><div class="stamp" id="stamp">build v3 · 2026-12-11</div></div>
   <div class="tabs">
     <button class="on" data-tab="shelf">Shelf</button>
     <button data-tab="finished">Finished</button>
@@ -175,7 +178,7 @@ input[type=range]{accent-color:var(--amber);width:100%}
 
 <script>
 'use strict';
-const BUILD = 'build v2 · 2026-12-11';
+const BUILD = 'build v3 · 2026-12-11';
 const TYPES = ['Bourbon','Wheated Bourbon','Rye','Tennessee Whiskey','American Whiskey','American Single Malt','Scotch','Irish','Japanese','Canadian','Other'];
 const $ = s => document.querySelector(s);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -209,7 +212,7 @@ const saveS = () => localStorage.setItem('bl.settings', JSON.stringify(S));
 
 function normalize(b) {
   return Object.assign({ id: uid(), name: 'Unknown bottle', distillery: '', type: 'Bourbon', proof: null, age: '', mashBill: '', batch: '',
-    price: null, msrp: null, purchaseDate: today(), location: '', status: 'sealed', fill: 100, rating: 0, notes: '', photo: '',
+    price: null, msrp: null, about: '', sources: [], purchaseDate: today(), location: '', status: 'sealed', fill: 100, rating: 0, notes: '', photo: '',
     addedAt: Date.now(), openedAt: null, finishedAt: null, archived: false }, b);
 }
 
@@ -380,18 +383,38 @@ function scaled(img, max, q) {
 }
 
 /* ---------- Claude API ---------- */
-async function claude(content, maxTokens) {
+function parseJSON(text) {
+  const fences = [...text.matchAll(/```(?:json)?\s*([\s\S]*?)```/g)].map(m => m[1]);
+  const tries = fences.reverse().concat([(text.match(/\{[\s\S]*\}/) || [''])[0]]);
+  for (const t of tries) { try { return JSON.parse(t.trim()); } catch (e) {} }
+  // last resort: the last balanced {...} block
+  for (let i = text.lastIndexOf('{"'); i >= 0; i = text.lastIndexOf('{"', i - 1)) { try { return JSON.parse(text.slice(i, text.lastIndexOf('}') + 1)); } catch (e) {} if (i === 0) break; }
+  throw new Error('Could not read the AI response.');
+}
+async function claude(content, maxTokens, opts) {
+  opts = opts || {};
   if (!S.apiKey) throw new Error('Add your Claude API key in Settings first.');
-  const r = await fetch('https://api.anthropic.com/v1/messages', {
-    method: 'POST',
-    headers: { 'x-api-key': S.apiKey, 'anthropic-version': '2023-06-01', 'content-type': 'application/json', 'anthropic-dangerous-direct-browser-access': 'true' },
-    body: JSON.stringify({ model: S.model, max_tokens: maxTokens || 4000, messages: [{ role: 'user', content }] })
-  });
-  const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error((j.error && j.error.message) || ('API error ' + r.status));
-  const text = (j.content || []).filter(c => c.type === 'text').map(c => c.text).join('');
-  const m = text.match(/\{[\s\S]*\}/); if (!m) throw new Error('Could not read the AI response.');
-  return JSON.parse(m[0]);
+  const messages = [{ role: 'user', content }], blocks = [];
+  for (let round = 0; round < 4; round++) {
+    const body = { model: S.model, max_tokens: maxTokens || 4000, messages };
+    if (opts.search) body.tools = [{ type: 'web_search_20250305', name: 'web_search', max_uses: opts.maxSearches || 4 }];
+    const r = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: { 'x-api-key': S.apiKey, 'anthropic-version': '2023-06-01', 'content-type': 'application/json', 'anthropic-dangerous-direct-browser-access': 'true' },
+      body: JSON.stringify(body)
+    });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) { const e = new Error((j.error && j.error.message) || ('API error ' + r.status)); e.status = r.status; throw e; }
+    blocks.push(...(j.content || []));
+    if (j.stop_reason !== 'pause_turn') break;
+    messages.push({ role: 'assistant', content: j.content });  // long search turn: let Claude continue
+  }
+  const text = blocks.filter(c => c.type === 'text').map(c => c.text).join('');
+  const out = parseJSON(text);
+  const src = new Map();
+  blocks.forEach(c => (c.citations || []).forEach(ct => { if (ct.url && !src.has(ct.url)) src.set(ct.url, ct.title || ct.url); }));
+  out.__sources = [...src].slice(0, 6).map(([url, title]) => ({ url, title }));
+  return out;
 }
 const imgPart = d => ({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: d.split(',')[1] } });
 const ID_SCHEMA = `Return ONLY JSON: {"bottles":[{"name":"full product name as on the label incl. edition, e.g. Eagle Rare 10 Year","distillery":"distillery or producer","type":"one of ${TYPES.join(', ')}","proof":number or null,"age":"e.g. 10 yr, or NAS","mashBill":"published mash bill e.g. 75% corn / 13% rye / 12% malted barley, or the known recipe name; empty string if unknown","batch":"batch, barrel number, store pick, or release year if visible, else empty","msrp":typical US retail price in USD as number or null,"fill":estimated liquid level 0-100,"sealed":true if the seal or capsule looks intact or you cannot tell,"count":number of identical bottles,"confidence":0-1}]}`;
@@ -402,6 +425,23 @@ async function identifyPhoto(dataUrl) {
 async function identifyText(names) {
   const p = `You are a whiskey expert cataloging a bourbon collection. The owner typed these bottles (one per line):\n${names.join('\n')}\nReturn one entry per line, in the same order, correcting spelling to the official product name. Assume sealed and fill 100. ${ID_SCHEMA}`;
   return (await claude([{ type: 'text', text: p }])).bottles || [];
+}
+async function researchBottle(name) {
+  const p = `You are a whiskey researcher helping the owner catalog their collection. They typed: "${name}".
+Search the web to find this exact product and verify its details: prefer the producer's official site, then reputable sources (Breaking Bourbon, Whisky Advocate, Distiller, Bourbon Culture, The Whiskey Wash). If the name is ambiguous (for example several expressions or annual releases), pick the most likely current core release and list the others in "alternatives".
+Fields: name = official full product name; distillery = who distills it (note sourced whiskey, e.g. "MGP (sourced) for Redemption"); proof; age statement; mashBill = published recipe; batch = release year/batch only if the typed name specifies one; msrp = current typical US retail; about = 2-3 sentences: what it is, notable facts (barrel entry proof, finish, allocation status), and the official tasting notes.
+After researching, output your answer as a single JSON object in a \`\`\`json code block, with no other text after it:
+{"bottles":[{"name":"","distillery":"","type":"one of ${TYPES.join(', ')}","proof":number or null,"age":"e.g. 10 yr, or NAS","mashBill":"","batch":"","msrp":number or null,"about":"","sealed":true,"fill":100,"count":1,"confidence":0-1}],"alternatives":["other product names the owner may have meant"]}`;
+  try {
+    const r = await claude([{ type: 'text', text: p }], 6000, { search: true });
+    (r.bottles || []).forEach(b => { b.sources = r.__sources; b.researched = true; });
+    return { bottles: r.bottles || [], alternatives: r.alternatives || [] };
+  } catch (e) {
+    if (!/web.?search|tool/i.test(e.message)) throw e;
+    // web search disabled for this API org: fall back to built-in knowledge
+    const r = await identifyText([name]);
+    return { bottles: r, alternatives: [], note: 'Web search is turned off for this API key (enable it at console.anthropic.com > Settings > Privacy). Used built-in knowledge instead.' };
+  }
 }
 async function matchEmpties(dataUrl) {
   const cands = stacks(active()).map(s => s.find(b => b.status === 'open') || s[0]);
@@ -421,14 +461,18 @@ function addSheet() {
   pending = [];
   const locs = S.locations.map(l => `<option ${l === S.lastLocation ? 'selected' : ''}>${esc(l)}</option>`).join('');
   openSheet(`<h2>Add bottles<button class="x" data-close>×</button></h2>
+    <form id="pForm" class="searchrow" style="margin:0 0 4px">
+      <input class="search" id="pText" type="search" enterkeyhint="search" autocomplete="off" placeholder="Type a bottle name, e.g. Weller 12">
+      <button class="btn pri" id="pTextGo" type="submit">🔎 Research</button>
+    </form>
+    <div class="hint">Searches the web for distillery, proof, age, mash bill, price and tasting notes. Separate several names with commas.</div>
+    <div class="status" id="pStatus"></div>
+    <div id="pAlt"></div>
+    <div class="or">— or snap it —</div>
     <div class="bigpick">
       <label>📷 Take photo<small>One bottle or a whole shelf</small><input type="file" accept="image/*" capture="environment" id="pCam"></label>
       <label>🖼️ Choose photos<small>Pick several at once</small><input type="file" accept="image/*" multiple id="pLib"></label>
     </div>
-    <div class="or">— or type names, one per line —</div>
-    <label class="f"><textarea id="pText" placeholder="Blanton's&#10;Weller 12&#10;Old Forester 1920"></textarea></label>
-    <div class="btnrow"><button class="btn" id="pTextGo">Look up</button></div>
-    <div class="status" id="pStatus"></div>
     <div id="pShared" style="display:none" class="card"><div class="grid">
       <label class="f">Location<select id="pLoc"><option value="">—</option>${locs}</select></label>
       <label class="f">Purchase date<input type="date" id="pDate" value="${today()}"></label>
@@ -437,7 +481,8 @@ function addSheet() {
     <div class="btnrow" id="pSaveRow" style="display:none"><button class="btn pri" id="pSave">Add</button></div>`);
   $('#pCam').onchange = e => runPhotos([...e.target.files]);
   $('#pLib').onchange = e => runPhotos([...e.target.files]);
-  $('#pTextGo').onclick = runText;
+  $('#pForm').onsubmit = e => { e.preventDefault(); runText(); };
+  setTimeout(() => $('#pText') && $('#pText').focus(), 50);
 }
 function setStatus(id, html, err) { const el = $(id); if (el) { el.innerHTML = html; el.classList.toggle('err', !!err); } }
 async function runPhotos(files) {
@@ -453,14 +498,30 @@ async function runPhotos(files) {
   }
   setStatus('#pStatus', ''); renderPending();
 }
-async function runText() {
-  const names = $('#pText').value.split(/\n|;/).map(s => s.trim()).filter(Boolean);
+async function runText(override) {
+  const names = (override ? [override] : $('#pText').value.split(/[\n;,]+/)).map(x => x.trim()).filter(Boolean);
   if (!names.length) return;
-  if (!S.apiKey) { names.forEach(n => pending.push({ data: { name: n, sealed: true, fill: 100 }, qty: 1, on: true, photo: '' })); $('#pText').value = ''; renderPending(); return; }
-  setStatus('#pStatus', `<span class="spin"></span>Looking up ${names.length} bottle${names.length > 1 ? 's' : ''}…`);
-  try { const found = await identifyText(names); found.forEach(f => pending.push({ data: f, qty: Math.max(1, Math.round(f.count || 1)), on: true, photo: '' })); $('#pText').value = ''; setStatus('#pStatus', ''); }
-  catch (e) { setStatus('#pStatus', esc(e.message), true); }
-  renderPending();
+  $('#pAlt').innerHTML = '';
+  if (!S.apiKey) { names.forEach(n => pending.push({ data: { name: n, sealed: true, fill: 100 }, qty: 1, on: true, photo: '' })); $('#pText').value = ''; setStatus('#pStatus', 'Added by name only. Add your Claude API key in Settings to research details.', true); renderPending(); return; }
+  $('#pTextGo').disabled = true;
+  const alts = [], notes = [];
+  for (let i = 0; i < names.length; i++) {
+    setStatus('#pStatus', `<span class="spin"></span>Researching ${esc(names[i])}${names.length > 1 ? ` (${i + 1} of ${names.length})` : ''}… about 15–30 seconds`);
+    try {
+      const r = await researchBottle(names[i]);
+      r.bottles.forEach(f => pending.push({ data: f, qty: 1, on: true, photo: '' }));
+      alts.push(...r.alternatives.filter(a => !pending.some(p => (p.data.name || '').toLowerCase() === String(a).toLowerCase())));
+      if (r.note) notes.push(r.note);
+      if (!r.bottles.length) notes.push(`Nothing found for "${names[i]}".`);
+    } catch (e) { notes.push(`${names[i]}: ${e.message}`); }
+    renderPending();
+  }
+  $('#pTextGo').disabled = false; $('#pText').value = '';
+  setStatus('#pStatus', esc([...new Set(notes)].join(' ')), notes.length > 0);
+  if (alts.length) $('#pAlt').innerHTML = `<div class="hint">Not the right one? Did you mean:</div><div class="chips">${[...new Set(alts)].slice(0, 6).map(a => `<button class="chip" data-alt="${esc(a)}">${esc(a)}</button>`).join('')}</div>`;
+}
+function srcHTML(src) {
+  return src && src.length ? `<div class="srcs">Sources: ${src.map(x => { let h = ''; try { h = new URL(x.url).hostname.replace(/^www\./, ''); } catch (e) {} return `<a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(h || x.title)}</a>`; }).join(' · ')}</div>` : '';
 }
 function dupNote(d) {
   const n = active().filter(b => b.name.toLowerCase() === String(d.name || '').toLowerCase()).length;
@@ -482,6 +543,7 @@ function renderPending() {
         <label class="f">Price paid (each)<input inputmode="decimal" data-pf="${i}|price" value="${p.price != null ? p.price : ''}" placeholder="${d.msrp ? 'MSRP ~$' + Math.round(d.msrp) : '$'}"></label>
         <label class="f">Status<select data-pf="${i}|status"><option value="sealed" ${d.sealed !== false ? 'selected' : ''}>Sealed</option><option value="open" ${d.sealed === false ? 'selected' : ''}>Open</option></select></label>
       </div>
+      ${d.about ? `<div class="about">${esc(d.about)}</div>` : ''}${srcHTML(d.sources)}
       <button class="more" data-pedit="${i}">Edit details ▾</button>
       <div class="grid" id="pe${i}" style="display:none;margin-top:6px">
         <label class="f full">Name<input data-pf="${i}|name" value="${esc(d.name || '')}"></label>
@@ -504,7 +566,8 @@ async function savePending() {
       name: d.name || 'Unknown bottle', distillery: d.distillery || '', type: TYPES.includes(d.type) ? d.type : 'Bourbon',
       proof: num(d.proof), age: d.age || '', mashBill: d.mashBill || '', batch: d.batch || '', msrp: num(d.msrp),
       price: p.price != null ? p.price : null, purchaseDate: date, location: loc, status: open ? 'open' : 'sealed',
-      fill: open ? Math.max(1, Math.min(100, Math.round(num(d.fill) || 100))) : 100, openedAt: open ? Date.now() : null, photo: p.photo || ''
+      fill: open ? Math.max(1, Math.min(100, Math.round(num(d.fill) || 100))) : 100, openedAt: open ? Date.now() : null, photo: p.photo || '',
+      about: d.about || '', sources: d.sources || []
     }));
   });
   bottles.push(...out); await saveBottles(out); closeSheet(); render();
@@ -560,6 +623,9 @@ function detailSheet(id) {
   openSheet(`<h2>${esc(b.name)}<button class="x" data-close>×</button></h2>
     ${b.photo ? `<img class="prev" src="${b.photo}">` : ''}
     ${b.archived ? '' : `<div class="card"><div class="f"><span>Quantity on shelf${qtyNote}</span><div class="qty" style="margin-top:4px"><button data-dq="-1">−</button><input class="qin" type="number" inputmode="numeric" min="1" max="99" id="dQty" value="${copies}"><button data-dq="1">+</button></div></div></div>`}
+    <div id="dAbout">${b.about ? `<div class="about">${esc(b.about)}</div>` : ''}${srcHTML(b.sources)}</div>
+    <div class="btnrow" style="margin-top:4px"><button class="btn" id="dResearch">🔎 Research details online</button></div>
+    <div class="status" id="dStatus"></div>
     <div class="grid" id="dForm">
       <label class="f full">Name<input data-d="name" value="${esc(b.name)}"></label>
       <label class="f">Distillery<input data-d="distillery" value="${esc(b.distillery)}"></label>
@@ -586,8 +652,24 @@ function detailSheet(id) {
   $('#dStars').onclick = e => { const s = e.target.dataset.star; if (!s) return; rating = +s === rating ? 0 : +s; document.querySelectorAll('#dStars button').forEach(x => x.classList.toggle('on', +x.dataset.star <= rating)); };
   $('#sheet').querySelector('[data-d=fill]').oninput = e => { $('#dFillV').textContent = e.target.value + '%'; };
   if ($('#dQty')) $('#sheet').querySelectorAll('[data-dq]').forEach(x => x.onclick = () => { const q = $('#dQty'); q.value = Math.max(1, Math.min(99, (+q.value || 1) + +x.dataset.dq)); });
+  let found = null;
+  $('#dResearch').onclick = async () => {
+    const nm = $('#sheet').querySelector('[data-d=name]').value.trim() || b.name;
+    $('#dResearch').disabled = true; setStatus('#dStatus', `<span class="spin"></span>Researching ${esc(nm)}… about 15–30 seconds`);
+    try {
+      const r = await researchBottle(nm); found = r.bottles[0];
+      if (!found) throw new Error('Nothing found. Check the name and try again.');
+      const set = (k, v) => { const el = $('#sheet').querySelector(`[data-d=${k}]`); if (el && v != null && v !== '') el.value = v; };
+      set('name', found.name); set('distillery', found.distillery); set('proof', found.proof); set('age', found.age); set('mashBill', found.mashBill); if (found.batch) set('batch', found.batch);
+      if (TYPES.includes(found.type)) set('type', found.type);
+      $('#dAbout').innerHTML = (found.about ? `<div class="about">${esc(found.about)}</div>` : '') + srcHTML(found.sources);
+      setStatus('#dStatus', (r.note ? esc(r.note) + ' ' : '') + 'Details filled in. Review, then tap Save.', !!r.note);
+    } catch (e) { setStatus('#dStatus', esc(e.message), true); }
+    $('#dResearch').disabled = false;
+  };
   $('#dSave').onclick = async () => {
     const u = { ...b, rating };
+    if (found) { u.about = found.about || u.about; u.sources = found.sources || u.sources; if (found.msrp) u.msrp = num(found.msrp); }
     document.querySelectorAll('#dForm [data-d]').forEach(el => { u[el.dataset.d] = el.value; });
     u.proof = num(u.proof); u.price = num(u.price); u.fill = +u.fill;
     if (u.status === 'open' && !u.openedAt) u.openedAt = Date.now();
@@ -595,7 +677,7 @@ function detailSheet(id) {
     const kill = !b.archived && u.fill <= 0;
     if (u.location && !S.locations.includes(u.location)) { S.locations.push(u.location); saveS(); }
     // descriptive details go to every copy of this bottle; price/date/location to its identical stack; status/fill stay per bottle
-    const DESC = ['name', 'distillery', 'type', 'proof', 'age', 'mashBill', 'batch', 'rating', 'notes'], LOGI = ['price', 'purchaseDate', 'location'];
+    const DESC = ['name', 'distillery', 'type', 'proof', 'age', 'mashBill', 'batch', 'rating', 'notes', 'about', 'sources', 'msrp'], LOGI = ['price', 'purchaseDate', 'location'];
     const others = b.archived ? [] : active().filter(x => x.id !== b.id && sameKey(x) === sameKey(b));
     const share = x => { const o = { ...x }; DESC.forEach(k => o[k] = u[k]); if (stackKey(x) === stackKey(b)) LOGI.forEach(k => o[k] = u[k]); return o; };
     const want = $('#dQty') ? Math.max(1, Math.min(99, Math.round(num($('#dQty').value) || 1))) : 0;
@@ -624,7 +706,7 @@ function renderSettings() {
   $('#bkInfo').textContent = `${bottles.length} records stored on this device. ` + (d === null ? 'Never backed up.' : `Last backup ${d === 0 ? 'today' : d + ' day' + (d === 1 ? '' : 's') + ' ago'}.`);
 }
 function download(name, text, type) { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; document.body.appendChild(a); a.click(); a.remove(); }
-const CSV_COLS = ['name', 'distillery', 'type', 'proof', 'age', 'mashBill', 'batch', 'price', 'msrp', 'purchaseDate', 'location', 'status', 'fill', 'rating', 'notes', 'archived', 'finishedAt'];
+const CSV_COLS = ['name', 'distillery', 'type', 'proof', 'age', 'mashBill', 'batch', 'price', 'msrp', 'purchaseDate', 'location', 'status', 'fill', 'rating', 'notes', 'about', 'archived', 'finishedAt'];
 function toCSV() {
   const q = v => { v = v == null ? '' : String(v); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
   return [CSV_COLS.join(',')].concat(bottles.map(b => CSV_COLS.map(c => q(c === 'finishedAt' && b[c] ? new Date(b[c]).toLocaleDateString('en-CA') : b[c])).join(','))).join('\n');
@@ -661,7 +743,7 @@ $('#chips').onclick = e => { const f = e.target.dataset.f; if (f == null) return
 $('#selBtn').onclick = () => { selectMode = !selectMode; selected.clear(); if (selectMode) { document.querySelectorAll('.sec').forEach(s => openSecs.add(s.dataset.sec)); } render(); };
 $('#toastUndo').onclick = async () => { const f = undoFn; undoFn = null; $('#toast').classList.remove('show'); if (f) await f(); };
 document.addEventListener('click', e => {
-  const t = e.target.closest('[data-empty],[data-open],[data-detail],[data-rebuy],.sechead,[data-close],[data-q],[data-pedit],#bAdd,#bSnapEmpty,#bCancel,#bOpenSel,#bEmptySel,#pSave,#eGo');
+  const t = e.target.closest('[data-empty],[data-open],[data-detail],[data-rebuy],.sechead,[data-close],[data-q],[data-pedit],[data-alt],#bAdd,#bSnapEmpty,#bCancel,#bOpenSel,#bEmptySel,#pSave,#eGo');
   if (!t) return; const d = t.dataset;
   if (d.empty) return emptyBottles([d.empty]);
   if (d.open) return openBottles([d.open]);
@@ -670,6 +752,7 @@ document.addEventListener('click', e => {
   if (t.classList.contains('sechead')) { const s = t.parentElement, k = s.dataset.sec; s.classList.toggle('closed'); s.classList.contains('closed') ? openSecs.delete(k) : openSecs.add(k); return; }
   if (d.close !== undefined) return closeSheet();
   if (d.q) { const [i, dv] = d.q.split('|').map(Number); pending[i].qty = Math.max(1, pending[i].qty + dv); return renderPending(); }
+  if (d.alt) { pending = pending.filter(p => !p.data.researched || p !== pending[pending.length - 1]); renderPending(); return runText(d.alt); }
   if (d.pedit) { const g = $('#pe' + d.pedit); g.style.display = g.style.display === 'none' ? '' : 'none'; return; }
   switch (t.id) {
     case 'bAdd': return addSheet();
