@@ -116,6 +116,12 @@ input[type=range]{accent-color:var(--amber);width:100%}
 .set h3{font-size:14px;margin:18px 0 6px;color:var(--amber2)}
 .set p{color:var(--mut);font-size:13px;margin:4px 0 8px}
 .hint{font-size:12px;color:var(--mut)}
+.gstep{display:flex;gap:10px;align-items:flex-start}
+.gnum{flex:none;width:28px;height:28px;border-radius:50%;background:var(--amber);color:#1b1108;font-weight:800;display:flex;align-items:center;justify-content:center}
+.gstep>div:last-child{flex:1;min-width:0}
+.gbody{font-size:13.5px;color:#e2d3bf;margin-top:3px}
+.gbody ul,ul.gbody{margin:6px 0 0;padding-left:18px}
+code{background:var(--card2);padding:1px 5px;border-radius:5px}
 .upd{position:fixed;left:12px;right:12px;top:calc(10px + env(safe-area-inset-top));z-index:70;background:#3a2a12;border:1px solid var(--amber);border-radius:12px;padding:10px 12px;display:flex;align-items:center;justify-content:space-between;gap:10px;font-weight:600;box-shadow:0 8px 30px #000a}
 .about{font-size:13px;line-height:1.45;margin:8px 0 4px;color:#e2d3bf}
 .srcs{font-size:11.5px;color:var(--mut);margin-bottom:4px}
@@ -128,7 +134,7 @@ input[type=range]{accent-color:var(--amber);width:100%}
 </head>
 <body>
 <header><div class="wrap">
-  <div class="top"><h1>🥃 Bourbon <span>Ledger</span></h1><div class="stamp" id="stamp">build v7 · 2026-12-12</div></div>
+  <div class="top"><h1>🥃 Bourbon <span>Ledger</span></h1><div class="stamp" id="stamp">build v8 · 2026-12-12</div></div>
   <div class="tabs">
     <button class="on" data-tab="shelf">My Collection</button>
     <button data-tab="finished">Finished</button>
@@ -151,9 +157,9 @@ input[type=range]{accent-color:var(--amber);width:100%}
   <section class="page set" id="pg-settings">
     <h3>Claude API key</h3>
     <p>Used for research and photo identification. Stored on this device only, and sent only to Anthropic.</p>
-    <p><a href="https://platform.claude.com/settings/keys" target="_blank" rel="noopener" style="color:var(--amber2)">Get a key at platform.claude.com →</a> &nbsp; <a href="https://platform.claude.com/settings/billing" target="_blank" rel="noopener" style="color:var(--amber2)">Add credit →</a></p>
+    <div class="btnrow" style="margin:0 0 10px"><button class="btn pri" data-guide>📖 How to get a key (5 min guide)</button></div>
     <label class="f"><input id="sKey" type="password" placeholder="sk-ant-..." autocomplete="off"></label>
-    <div class="btnrow"><button class="btn" id="sKeyShow">Show</button><button class="btn pri" id="sKeySave">Save key</button><button class="btn" id="sKeyTest">Test</button></div>
+    <div class="btnrow"><button class="btn" data-pastekey="#sKey">Paste</button><button class="btn" id="sKeyShow">Show</button><button class="btn pri" id="sKeySave">Save key</button><button class="btn" id="sKeyTest">Test</button></div>
     <div class="status" id="sKeyStatus"></div>
     <div class="hint" id="sLastErr"></div>
     <h3>AI model</h3>
@@ -192,7 +198,7 @@ input[type=range]{accent-color:var(--amber);width:100%}
 
 <script>
 'use strict';
-const BUILD = 'build v7 · 2026-12-12';
+const BUILD = 'build v8 · 2026-12-12';
 const TYPES = ['Bourbon','Wheated Bourbon','Rye','Tennessee Whiskey','American Whiskey','American Single Malt','Scotch','Irish','Japanese','Canadian','Other'];
 const $ = s => document.querySelector(s);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -284,7 +290,7 @@ function renderShelf() {
   const el = $('#shelfList');
   if (!bottles.length) {
     $('#shelfCount').textContent = '';
-    el.innerHTML = `<div class="emptystate"><div style="font-size:44px">🥃</div><p><b>Your collection is empty.</b></p><p>Tap <b>Add bottles</b> below. Type a bottle name to research it, or photograph a bottle or a whole shelf.</p><p>Everything you add is listed right here.</p>${S.apiKey ? '' : '<p class="hint">Research and photo ID need your Claude API key: <b>Settings</b> tab.</p>'}</div>`;
+    el.innerHTML = `<div class="emptystate"><div style="font-size:44px">🥃</div><p><b>Your collection is empty.</b></p><p>Tap <b>Add bottles</b> below. Type a bottle name to research it, or photograph a bottle or a whole shelf.</p><p>Everything you add is listed right here.</p>${S.apiKey ? '' : '<p class="hint">Research and photo ID need a Claude API key.</p><p><button class="btn pri" data-guide>📖 Set up research &amp; photo ID</button></p>'}</div>`;
     return;
   }
   $('#shelfCount').textContent = `${list.length} bottle${list.length === 1 ? '' : 's'}${q || filter ? ' match' : ''}`;
@@ -495,13 +501,39 @@ function openSheet(html) { $('#sheet').innerHTML = html; $('#sheet').classList.a
 function closeSheet() { $('#sheet').classList.remove('show'); $('#sheetbg').classList.remove('show'); $('#sheet').innerHTML = ''; }
 $('#sheetbg').onclick = closeSheet;
 
+/* API key setup guide */
+function guideSheet() {
+  const link = (url, label) => `<a class="btn" href="${url}" target="_blank" rel="noopener" style="display:block;text-align:center;text-decoration:none;margin-top:8px">${label} ↗</a>`;
+  const step = (n, title, body) => `<div class="card gstep"><div class="gnum">${n}</div><div><b>${title}</b><div class="gbody">${body}</div></div></div>`;
+  openSheet(`<h2>Set up research &amp; photo ID<button class="x" data-close>×</button></h2>
+    <p class="hint">Bourbon Ledger uses Claude, an AI from Anthropic, to research bottles and read labels. You need your own Claude API key. It takes about 5 minutes. <b>Do every step on this phone</b> so you can paste the key straight in.</p>
+    ${step(1, 'Sign in to the Claude Console', `Sign in with Google or your email (Anthropic emails you a login link). A Claude.ai subscription does <b>not</b> include this; API billing is separate.${link('https://platform.claude.com/', 'Open platform.claude.com')}`)}
+    ${step(2, 'Add $5 of credit', `Add a card and buy <b>$5</b> of credit. Without credit the key will not work. Leave auto-reload off.${link('https://platform.claude.com/settings/billing', 'Open Billing')}`)}
+    ${step(3, 'Create the key', `Tap <b>Create key</b>. If it asks <i>Where does your code run?</i>, choose <b>Somewhere else</b> (or <b>Continue with an API key</b>). Then:<ul><li>Name: <b>Bourbon Ledger</b></li><li>Linked account: <b>yourself</b> (marked “you”)</li><li>Workspace / scope: leave the default</li><li>Expires: 1 year or never</li></ul>${link('https://platform.claude.com/settings/keys', 'Open API keys')}`)}
+    ${step(4, 'Copy it right away', `Tap <b>Copy</b>. The key starts with <code>sk-ant-</code> and is shown <b>only once</b>. If you lose it, delete it and make a new one.`)}
+    ${step(5, 'Paste it here', `<div class="searchrow" style="margin-top:6px"><input class="search" id="gKey" type="password" placeholder="sk-ant-..." autocomplete="off"><button class="btn" data-pastekey="#gKey">Paste</button></div>
+      <div class="btnrow"><button class="btn pri" id="gSave">Save &amp; test</button></div><div class="status" id="gStatus"></div>`)}
+    <div class="card"><b>Good to know</b><ul class="gbody">
+      <li><b>Cost:</b> a photo is about half a cent; researching a bottle is about 2–5 cents. $5 covers hundreds of bottles.</li>
+      <li><b>Private:</b> the key stays on this phone and is sent only to Anthropic.</li>
+      <li><b>Never share your key</b> or paste it in a text, email or chat. Anyone with it can spend your credit. If it leaks, delete it in the Console and make a new one.</li>
+      <li><b>Sharing the app?</b> Each friend sets up their own key with this same guide.</li></ul></div>`);
+  $('#gSave').onclick = async () => {
+    const k = $('#gKey').value.trim();
+    if (!/^sk-ant-/.test(k)) return setStatus('#gStatus', 'That does not look like a Claude key. It should start with sk-ant-', true);
+    S.apiKey = k; saveS(); setStatus('#gStatus', '<span class="spin"></span>Testing your key…');
+    try { const r = await identifyText(['Buffalo Trace']); setStatus('#gStatus', `✅ All set! Test lookup found ${esc(r[0] && r[0].name)}. Close this and tap Add bottles.`); render(); }
+    catch (e) { setStatus('#gStatus', `Saved, but the test failed: ${esc(e.message)}${/credit|balance|billing/i.test(e.message) ? ' (add credit in step 2)' : ''}`, true); }
+  };
+}
+
 /* Add flow */
 let pending = []; // [{data, qty, on, photo}]
 function addSheet() {
   pending = [];
   const locs = S.locations.map(l => `<option ${l === S.lastLocation ? 'selected' : ''}>${esc(l)}</option>`).join('');
   openSheet(`<h2>Add bottles<button class="x" data-close>×</button></h2>
-    ${S.apiKey ? '' : `<div class="warn">No Claude API key yet, so research and photo ID are off. Bottles you type are added by name only. <button class="btn" data-gotab="settings" style="margin-top:6px">Add key in Settings</button></div>`}
+    ${S.apiKey ? '' : `<div class="warn">No Claude API key yet, so research and photo ID are off. Bottles you type are added by name only. <button class="btn pri" data-guide style="margin-top:6px">📖 Set it up (5 min guide)</button></div>`}
     <form id="pForm" class="searchrow" style="margin:0 0 4px">
       <input class="search" id="pText" type="search" enterkeyhint="search" autocomplete="off" placeholder="Type a bottle name, e.g. Weller 12">
       <button class="btn pri" id="pTextGo" type="submit">🔎 Research</button>
@@ -796,10 +828,12 @@ $('#chips').onclick = e => { const f = e.target.dataset.f; if (f == null) return
 $('#selBtn').onclick = () => { selectMode = !selectMode; selected.clear(); if (selectMode) closedSecs.clear(); render(); };
 $('#toastUndo').onclick = async () => { const f = undoFn; undoFn = null; $('#toast').classList.remove('show'); if (f) await f(); };
 document.addEventListener('click', e => {
-  const t = e.target.closest('[data-gotab],[data-empty],[data-open],[data-detail],[data-rebuy],.sechead,[data-close],[data-q],[data-pedit],[data-alt],#bAdd,#bSnapEmpty,#bCancel,#bOpenSel,#bEmptySel,#bDelSel,[data-sq],#pSave,#eGo');
+  const t = e.target.closest('[data-guide],[data-pastekey],[data-gotab],[data-empty],[data-open],[data-detail],[data-rebuy],.sechead,[data-close],[data-q],[data-pedit],[data-alt],#bAdd,#bSnapEmpty,#bCancel,#bOpenSel,#bEmptySel,#bDelSel,[data-sq],#pSave,#eGo');
   if (!t) return; const d = t.dataset;
   if (d.sq) { const [id, dv] = d.sq.split('|'), b = bottles.find(x => x.id === id), k = stackKey(b), n = active().filter(x => stackKey(x) === k).length;
     const v = (selected.get(k) || 0) + +dv; v <= 0 ? selected.delete(k) : selected.set(k, Math.min(n, v)); renderShelf(); return renderBar(); }
+  if (d.guide !== undefined) return guideSheet();
+  if (d.pastekey) { const el = $(d.pastekey); (navigator.clipboard && navigator.clipboard.readText ? navigator.clipboard.readText() : Promise.reject()).then(t => { el.value = t.trim(); el.focus(); }).catch(() => { el.focus(); toast('Long-press the box and tap Paste'); }); return; }
   if (d.gotab) { closeSheet(); tab = d.gotab; return render(); }
   if (d.empty) return emptyBottles([d.empty]);
   if (d.open) return openBottles([d.open]);
@@ -839,7 +873,7 @@ function pendingField(key, v, quiet) {
   if (!quiet && f !== 'price') renderPending();
 }
 $('#sKeyShow').onclick = () => { const k = $('#sKey'); k.type = k.type === 'password' ? 'text' : 'password'; };
-$('#sKeySave').onclick = () => { S.apiKey = $('#sKey').value.trim(); saveS(); setStatus('#sKeyStatus', S.apiKey ? 'Key saved on this device.' : 'Key removed.'); };
+$('#sKeySave').onclick = () => { const k = $('#sKey').value.trim(); if (k && !/^sk-ant-/.test(k)) return setStatus('#sKeyStatus', 'That does not look like a Claude key. It should start with sk-ant-', true); S.apiKey = k; saveS(); setStatus('#sKeyStatus', S.apiKey ? 'Key saved on this device.' : 'Key removed.'); };
 $('#sKeyTest').onclick = async () => {
   S.apiKey = $('#sKey').value.trim(); saveS(); setStatus('#sKeyStatus', '<span class="spin"></span>Testing…');
   try { const r = await identifyText(['Buffalo Trace']); setStatus('#sKeyStatus', `Key works. Test lookup: ${esc(r[0] && r[0].name)} by ${esc(r[0] && r[0].distillery)}.`); }
