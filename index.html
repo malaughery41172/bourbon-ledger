@@ -93,6 +93,7 @@ textarea{min-height:60px;resize:vertical}
 .qty{display:flex;align-items:center;gap:4px}
 .qty button{width:30px;height:30px;border-radius:8px;border:1px solid var(--line);background:var(--card2);font-weight:800}
 .qty span{min-width:22px;text-align:center;font-weight:700}
+.qty.sm button{width:30px;height:30px;font-size:16px}.qty.sm span{min-width:36px;font-size:13px}
 .qty button{width:40px;height:40px;font-size:18px}
 .qin{width:64px;height:40px;text-align:center;font-weight:700;font-size:17px;background:var(--card);border:1px solid var(--line);border-radius:9px;color:var(--fg)}
 .f>span{font-size:12px;color:var(--mut)}
@@ -126,7 +127,7 @@ input[type=range]{accent-color:var(--amber);width:100%}
 </head>
 <body>
 <header><div class="wrap">
-  <div class="top"><h1>🥃 Bourbon <span>Ledger</span></h1><div class="stamp" id="stamp">build v5 · 2026-12-12</div></div>
+  <div class="top"><h1>🥃 Bourbon <span>Ledger</span></h1><div class="stamp" id="stamp">build v6 · 2026-12-12</div></div>
   <div class="tabs">
     <button class="on" data-tab="shelf">My Collection</button>
     <button data-tab="finished">Finished</button>
@@ -186,7 +187,7 @@ input[type=range]{accent-color:var(--amber);width:100%}
 
 <script>
 'use strict';
-const BUILD = 'build v5 · 2026-12-12';
+const BUILD = 'build v6 · 2026-12-12';
 const TYPES = ['Bourbon','Wheated Bourbon','Rye','Tennessee Whiskey','American Whiskey','American Single Malt','Scotch','Irish','Japanese','Canadian','Other'];
 const $ = s => document.querySelector(s);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -225,7 +226,7 @@ function normalize(b) {
 }
 
 /* ---------- state ---------- */
-let view = localStorage.getItem('bl.view') || 'az', tab = 'shelf', filter = '', selectMode = false, selected = new Set(), openSecs = new Set(['__open']), closedSecs = new Set();
+let view = localStorage.getItem('bl.view') || 'az', tab = 'shelf', filter = '', selectMode = false, selected = new Map(), openSecs = new Set(['__open']), closedSecs = new Set();
 
 /* ---------- rendering ---------- */
 const active = () => bottles.filter(b => !b.archived);
@@ -251,7 +252,9 @@ function rowHTML(stack) {
   const fill = b.status === 'open' ? `<div class="fill"><i style="width:${Math.round(b.fill)}%"></i></div>` : '';
   const thumb = b.photo ? `<div class="thumb" style="background-image:url(${b.photo})"></div>` : '<div class="thumb">🥃</div>';
   const right = selectMode
-    ? `<input type="checkbox" class="chk" data-sel="${b.id}" ${selected.has(b.id) ? 'checked' : ''}>`
+    ? (() => { const k = selected.get(stackKey(b)) || 0;
+        return (n > 1 && k ? `<div class="qty sm"><button data-sq="${b.id}|-1">−</button><span>${k}/${n}</span><button data-sq="${b.id}|1">+</button></div>` : '')
+          + `<input type="checkbox" class="chk" data-sel="${b.id}" ${k ? 'checked' : ''}>`; })()
     : (b.status === 'open' ? `<button class="act empty" data-empty="${b.id}">Empty</button>` : `<button class="act opn" data-open="${b.id}">Open</button>`);
   return `<div class="rowwrap"><div class="rowbg"><span class="l">◀ Opened</span><span class="r">Empty ▶</span></div>
     <div class="row" data-id="${b.id}">${thumb}<div class="info" data-detail="${b.id}"><div class="nm">${esc(b.name)}</div><div class="sub">${pills}${esc(sub)}</div>${fill}</div>${right}</div></div>`;
@@ -310,8 +313,8 @@ function renderBar() {
   if (tab !== 'shelf') { $('#bar').style.display = 'none'; return; }
   $('#bar').style.display = '';
   if (selectMode) {
-    const n = selected.size;
-    bi.innerHTML = `<button class="btn" id="bCancel">Cancel</button><button class="btn" id="bOpenSel" ${n ? '' : 'disabled'}>Open ${n || ''}</button><button class="btn red" id="bEmptySel" ${n ? '' : 'disabled'}>Empty ${n || ''}</button>`;
+    const n = [...selected.values()].reduce((a, c) => a + c, 0), dis = n ? '' : 'disabled';
+    bi.innerHTML = `<button class="btn" id="bCancel" style="flex:.5">✕</button><button class="btn" id="bOpenSel" ${dis}>Open ${n || ''}</button><button class="btn red" id="bEmptySel" ${dis}>Empty ${n || ''}</button><button class="btn" id="bDelSel" ${dis} style="color:#ff9c90">Delete ${n || ''}</button>`;
   } else {
     bi.innerHTML = `<button class="btn pri" id="bAdd">📷 Add bottles</button><button class="btn" id="bSnapEmpty">🫙 Snap empties</button>`;
   }
@@ -356,6 +359,25 @@ async function openBottles(ids) {
   toast(snaps.length === 1 ? `Opened ${snaps[0].name}` : `Opened ${snaps.length} bottles`, async () => {
     snaps.forEach(b => { const i = bottles.findIndex(x => x.id === b.id); bottles[i] = b; }); await saveBottles(snaps); render();
   });
+}
+function pickCopies(pool, count, mode) {
+  // mode 'use': open bottles first, emptiest first (for Open/Empty). mode 'del': sealed/fullest first (mistaken entries).
+  const s = [...pool].sort(mode === 'del'
+    ? (a, c) => (a.status === 'sealed' ? 0 : 1) - (c.status === 'sealed' ? 0 : 1) || c.fill - a.fill
+    : (a, c) => (a.status === 'open' ? 0 : 1) - (c.status === 'open' ? 0 : 1) || a.fill - c.fill);
+  return s.slice(0, count).map(b => b.id);
+}
+function resolveSel(mode) {
+  const ids = [];
+  selected.forEach((count, key) => ids.push(...pickCopies(active().filter(b => stackKey(b) === key), count, mode)));
+  return ids;
+}
+async function deleteBottles(ids) {
+  const snaps = ids.map(id => bottles.find(b => b.id === id)).filter(Boolean).map(b => ({ ...b }));
+  if (!snaps.length) return;
+  for (const b of snaps) await deleteBottle(b.id);
+  render();
+  toast(snaps.length === 1 ? `Deleted ${snaps[0].name}` : `Deleted ${snaps.length} bottles`, async () => { bottles.push(...snaps); await saveBottles(snaps); render(); });
 }
 async function rebuy(id) {
   const o = bottles.find(b => b.id === id); if (!o) return;
@@ -659,10 +681,13 @@ function detailSheet(id) {
     </div>
     <div class="hint" style="margin-top:6px">${b.fill <= 0 && !b.archived ? '' : ''}Setting fill to 0% moves it to Finished.</div>
     <div class="btnrow">
-      ${b.archived ? `<button class="btn" id="dRestore">Put back on shelf</button>` : `<button class="btn red" id="dEmpty">Empty it</button>`}
+      ${b.archived ? `<button class="btn" id="dRestore">Put back on shelf</button>` : ''}
       <button class="btn pri" id="dSave">Save</button>
     </div>
-    <div class="btnrow"><button class="btn ghost" id="dDel" style="color:#ff9c90">Delete (entered by mistake)</button></div>`);
+    ${b.archived ? `<div class="btnrow"><button class="btn ghost" id="dDel" style="color:#ff9c90">Delete from history</button></div>` : `<div class="card" style="margin-top:12px">
+      ${copies > 1 ? `<div class="f"><span>How many of your ${copies}?</span><div class="qty" style="margin-top:4px"><button data-hm="-1">−</button><input class="qin" type="number" inputmode="numeric" min="1" max="${copies}" id="dHow" value="1"><button data-hm="1">+</button><button class="more" data-hm="all" style="margin-left:8px">All ${copies}</button></div></div>` : ''}
+      <div class="btnrow"><button class="btn red" id="dEmpty">Empty${copies > 1 ? ' 1' : ''}</button><button class="btn" id="dDel" style="color:#ff9c90">Delete${copies > 1 ? ' 1' : ''}</button></div>
+      <div class="hint">Empty = you drank it (kept in Finished history). Delete = entered by mistake. Both can be undone.</div></div>`}`);
   let rating = b.rating;
   $('#dStars').onclick = e => { const s = e.target.dataset.star; if (!s) return; rating = +s === rating ? 0 : +s; document.querySelectorAll('#dStars button').forEach(x => x.classList.toggle('on', +x.dataset.star <= rating)); };
   $('#sheet').querySelector('[data-d=fill]').oninput = e => { $('#dFillV').textContent = e.target.value + '%'; };
@@ -709,9 +734,14 @@ function detailSheet(id) {
     await putBottle(u); closeSheet(); render();
     toast(added ? `Saved · added ${added} bottle${added > 1 ? 's' : ''}` : removed ? `Saved · removed ${removed} bottle${removed > 1 ? 's' : ''}` : 'Saved');
   };
-  if ($('#dEmpty')) $('#dEmpty').onclick = () => { closeSheet(); emptyBottles([id]); };
+  const howMany = () => $('#dHow') ? Math.max(1, Math.min(copies, Math.round(num($('#dHow').value) || 1))) : 1;
+  const howLabel = () => { const n = howMany(); if ($('#dHow')) { $('#dHow').value = n; $('#dEmpty').textContent = 'Empty ' + n; $('#dDel').textContent = 'Delete ' + n; } };
+  $('#sheet').querySelectorAll('[data-hm]').forEach(x => x.onclick = () => { const h = $('#dHow'); h.value = x.dataset.hm === 'all' ? copies : (+h.value || 1) + +x.dataset.hm; howLabel(); });
+  if ($('#dHow')) $('#dHow').addEventListener('change', howLabel);
+  const pickFor = mode => { const n = howMany(); if (n === 1) return [id]; return [id, ...pickCopies(same.filter(x => x.id !== id), n - 1, mode)]; };
+  if ($('#dEmpty')) $('#dEmpty').onclick = () => { const ids = pickFor('use'); closeSheet(); emptyBottles(ids); };
   if ($('#dRestore')) $('#dRestore').onclick = async () => { const u = { ...b, archived: false, finishedAt: null, fill: Math.max(b.fill, 10) }; await putBottle(u); closeSheet(); render(); toast('Back on the shelf'); };
-  $('#dDel').onclick = async () => { if (!confirm('Delete this bottle permanently? Use Empty for bottles you drank.')) return; const snap = { ...b }; await deleteBottle(id); closeSheet(); render(); toast('Deleted', async () => { await putBottle(snap); render(); }); };
+  $('#dDel').onclick = () => { const ids = b.archived ? [id] : pickFor('del'); closeSheet(); deleteBottles(ids); };
 }
 
 /* ---------- settings / backup ---------- */
@@ -760,8 +790,10 @@ $('#chips').onclick = e => { const f = e.target.dataset.f; if (f == null) return
 $('#selBtn').onclick = () => { selectMode = !selectMode; selected.clear(); if (selectMode) closedSecs.clear(); render(); };
 $('#toastUndo').onclick = async () => { const f = undoFn; undoFn = null; $('#toast').classList.remove('show'); if (f) await f(); };
 document.addEventListener('click', e => {
-  const t = e.target.closest('[data-gotab],[data-empty],[data-open],[data-detail],[data-rebuy],.sechead,[data-close],[data-q],[data-pedit],[data-alt],#bAdd,#bSnapEmpty,#bCancel,#bOpenSel,#bEmptySel,#pSave,#eGo');
+  const t = e.target.closest('[data-gotab],[data-empty],[data-open],[data-detail],[data-rebuy],.sechead,[data-close],[data-q],[data-pedit],[data-alt],#bAdd,#bSnapEmpty,#bCancel,#bOpenSel,#bEmptySel,#bDelSel,[data-sq],#pSave,#eGo');
   if (!t) return; const d = t.dataset;
+  if (d.sq) { const [id, dv] = d.sq.split('|'), b = bottles.find(x => x.id === id), k = stackKey(b), n = active().filter(x => stackKey(x) === k).length;
+    const v = (selected.get(k) || 0) + +dv; v <= 0 ? selected.delete(k) : selected.set(k, Math.min(n, v)); renderShelf(); return renderBar(); }
   if (d.gotab) { closeSheet(); tab = d.gotab; return render(); }
   if (d.empty) return emptyBottles([d.empty]);
   if (d.open) return openBottles([d.open]);
@@ -776,15 +808,17 @@ document.addEventListener('click', e => {
     case 'bAdd': return addSheet();
     case 'bSnapEmpty': return emptiesSheet();
     case 'bCancel': selectMode = false; selected.clear(); return render();
-    case 'bOpenSel': { const ids = [...selected]; selectMode = false; selected.clear(); return openBottles(ids); }
-    case 'bEmptySel': { const ids = [...selected]; selectMode = false; selected.clear(); return emptyBottles(ids); }
+    case 'bOpenSel': { const ids = resolveSel('use'); selectMode = false; selected.clear(); return openBottles(ids); }
+    case 'bEmptySel': { const ids = resolveSel('use'); selectMode = false; selected.clear(); return emptyBottles(ids); }
+    case 'bDelSel': { const ids = resolveSel('del'); selectMode = false; selected.clear(); return deleteBottles(ids); }
     case 'pSave': return savePending();
     case 'eGo': { const ids = emptyMatches.filter(m => m.on).map(m => m.id); closeSheet(); return emptyBottles(ids); }
   }
 });
 document.addEventListener('change', e => {
   const d = e.target.dataset;
-  if (d.sel) { e.target.checked ? selected.add(d.sel) : selected.delete(d.sel); renderBar(); }
+  if (d.sel) { const b = bottles.find(x => x.id === d.sel), k = stackKey(b), n = active().filter(x => stackKey(x) === k).length;
+    e.target.checked ? selected.set(k, n) : selected.delete(k); renderShelf(); renderBar(); }
   if (d.pon) { pending[+d.pon].on = e.target.checked; renderPending(); }
   if (d.eon) { emptyMatches[+d.eon].on = e.target.checked; renderEmpties(); }
   if (d.pqty) { pending[+d.pqty].qty = Math.max(1, Math.min(99, Math.round(num(e.target.value) || 1))); renderPending(); }
