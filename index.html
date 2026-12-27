@@ -135,7 +135,7 @@ code{background:var(--card2);padding:1px 5px;border-radius:5px}
 </head>
 <body>
 <header><div class="wrap">
-  <div class="top"><h1>🥃 Bourbon <span>Ledger</span></h1><div class="stamp" id="stamp">build v9 · 2026-12-12</div></div>
+  <div class="top"><h1>🥃 Bourbon <span>Ledger</span></h1><div class="stamp" id="stamp">build v10 · 2026-12-12</div></div>
   <div class="tabs">
     <button class="on" data-tab="shelf">My Collection</button>
     <button data-tab="finished">Finished</button>
@@ -195,12 +195,13 @@ code{background:var(--card2);padding:1px 5px;border-radius:5px}
 <div class="bar" id="bar"><div class="wrap" id="barInner"></div></div>
 <div class="upd" id="upd" style="display:none">A new version is ready. <button class="btn pri" id="updGo">Update now</button></div>
 <div class="toast" id="toast"><span id="toastMsg"></span><button id="toastUndo">UNDO</button></div>
+<input type="file" accept="image/*" capture="environment" id="snapCam" hidden>
 <div class="sheetbg" id="sheetbg"></div>
 <div class="sheet" id="sheet"></div>
 
 <script>
 'use strict';
-const BUILD = 'build v9 · 2026-12-12';
+const BUILD = 'build v10 · 2026-12-12';
 const TYPES = ['Bourbon','Wheated Bourbon','Rye','Tennessee Whiskey','American Whiskey','American Single Malt','Scotch','Irish','Japanese','Canadian','Other'];
 const $ = s => document.querySelector(s);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -327,7 +328,7 @@ function renderShelf() {
   const el = $('#shelfList');
   if (!bottles.length) {
     $('#shelfCount').textContent = '';
-    el.innerHTML = `<div class="emptystate"><div style="font-size:44px">🥃</div><p><b>Your collection is empty.</b></p><p>Tap <b>Add bottles</b> below. Type a bottle name to research it, or photograph a bottle or a whole shelf.</p><p>Everything you add is listed right here.</p>${S.apiKey ? '' : '<p class="hint">Research and photo ID need a Claude API key.</p><p><button class="btn pri" data-guide>📖 Set up research &amp; photo ID</button></p>'}</div>`;
+    el.innerHTML = `<div class="emptystate"><div style="font-size:44px">🥃</div><p><b>Your collection is empty.</b></p><p>Tap <b>＋ Add</b> below. Type a bottle name to research it, or photograph a bottle or a whole shelf.</p><p>Later, just tap <b>📷 Opened</b> or <b>📷 Finished</b> and photograph the bottle. No searching.</p><p>Everything you add is listed right here.</p>${S.apiKey ? '' : '<p class="hint">Research and photo ID need a Claude API key.</p><p><button class="btn pri" data-guide>📖 Set up research &amp; photo ID</button></p>'}</div>`;
     return;
   }
   $('#shelfCount').textContent = `${list.length} bottle${list.length === 1 ? '' : 's'}${q || filter || styleF ? ' match' : ''}`;
@@ -368,7 +369,7 @@ function renderBar() {
     const n = [...selected.values()].reduce((a, c) => a + c, 0), dis = n ? '' : 'disabled';
     bi.innerHTML = `<button class="btn" id="bCancel" style="flex:.5">✕</button><button class="btn" id="bOpenSel" ${dis}>Open ${n || ''}</button><button class="btn red" id="bEmptySel" ${dis}>Empty ${n || ''}</button><button class="btn" id="bDelSel" ${dis} style="color:#ff9c90">Delete ${n || ''}</button>`;
   } else {
-    bi.innerHTML = `<button class="btn pri" id="bAdd">📷 Add bottles</button><button class="btn" id="bSnapEmpty">🫙 Snap empties</button>`;
+    bi.innerHTML = `<button class="btn pri" id="bAdd">＋ Add</button><button class="btn" id="bSnapOpen">📷 Opened</button><button class="btn" id="bSnapEmpty">📷 Finished</button>`;
   }
 }
 function render() {
@@ -545,10 +546,14 @@ Return ONLY JSON: {"styles":{"<key>":"Traditional|Wheated|High-Rye|Rye|"}}`;
     await saveBottles(upd);
   }
 }
-async function matchEmpties(dataUrl) {
-  const cands = stacks(active()).map(s => s.find(b => b.status === 'open') || s[0]);
+async function matchPhoto(dataUrl, mode) {
+  // one candidate per stack; for 'open' show a sealed copy, for 'empty' an open one
+  const cands = stacks(active()).map(st => (mode === 'open' ? st.find(b => b.status === 'sealed') : st.find(b => b.status === 'open')) || st[0]);
   const inv = cands.map(b => `${b.id} | ${b.name} | ${b.distillery} | ${b.status} | fill ${Math.round(b.fill)}% | ${b.batch || ''}`).join('\n');
-  const p = `The owner photographed bottles they just FINISHED (empty or nearly empty). Match each whiskey bottle in the photo to an entry in their inventory below. Prefer open bottles. Use each id at most once per bottle seen; if two identical empties are visible, list the id with count 2.\nINVENTORY (id | name | distillery | status | fill | batch):\n${inv}\nReturn ONLY JSON: {"matches":[{"id":"inventory id","seen":"label you read","count":1,"confidence":0-1}],"unmatched":["label of any bottle with no inventory match"]}`;
+  const what = mode === 'open'
+    ? 'The owner just OPENED the bottle(s) in this photo (it may still look sealed or full). Prefer inventory entries that are sealed.'
+    : 'The owner just FINISHED the bottle(s) in this photo (empty or nearly empty). Prefer inventory entries that are open.';
+  const p = `${what} Match each whiskey bottle in the photo to an entry in their inventory below. Match the exact product (edition, age, proof, batch), not just the brand. If two identical bottles are visible, list the id once with count 2.\nINVENTORY (id | name | distillery | status | fill | batch):\n${inv}\nReturn ONLY JSON: {"matches":[{"id":"inventory id","seen":"label you read","count":1,"confidence":0-1}],"unmatched":["label of any bottle with no inventory match"]}`;
   return await claude([imgPart(dataUrl), { type: 'text', text: p }], 2000);
 }
 
@@ -556,6 +561,7 @@ async function matchEmpties(dataUrl) {
 function openSheet(html) { $('#sheet').innerHTML = html; $('#sheet').classList.add('show'); $('#sheetbg').classList.add('show'); $('#sheet').scrollTop = 0; }
 function closeSheet() { $('#sheet').classList.remove('show'); $('#sheetbg').classList.remove('show'); $('#sheet').innerHTML = ''; }
 $('#sheetbg').onclick = closeSheet;
+$('#snapCam').onchange = e => { const f = e.target.files[0]; if (f) snapRun(f); };
 
 /* API key setup guide */
 function guideSheet() {
@@ -614,13 +620,15 @@ function addSheet() {
   setTimeout(() => $('#pText') && $('#pText').focus(), 50);
 }
 function setStatus(id, html, err) { const el = $(id); if (el) { el.innerHTML = html; el.classList.toggle('err', !!err); } }
-async function runPhotos(files) {
+async function runPhotos(files, opts) {
+  opts = opts || {};
   for (let i = 0; i < files.length; i++) {
     setStatus('#pStatus', `<span class="spin"></span>Identifying photo ${i + 1} of ${files.length}…`);
     try {
       const img = await loadImg(files[i]);
       const big = scaled(img, 1568, 0.85), thumb = scaled(img, 240, 0.72);
       const found = await identifyPhoto(big);
+      if (opts.open) found.forEach(f => { f.sealed = false; if (!f.fill || f.fill >= 100) f.fill = 95; });
       found.forEach(f => pending.push({ data: f, qty: Math.max(1, Math.round(f.count || 1)), on: true, photo: found.length === 1 ? thumb : '' }));
       if (!found.length) setStatus('#pStatus', 'No bottles recognized in that photo.', true);
     } catch (e) { setStatus('#pStatus', esc(e.message), true); renderPending(); return; }
@@ -705,39 +713,56 @@ async function savePending() {
   toast(`Added ${out.length} bottle${out.length === 1 ? '' : 's'}`, async () => { for (const b of out) await deleteBottle(b.id); render(); });
 }
 
-/* Snap empties flow */
-let emptyMatches = [];
-function emptiesSheet() {
-  emptyMatches = [];
-  openSheet(`<h2>Snap your empties<button class="x" data-close>×</button></h2>
-    <p class="hint">Line up every bottle you finished and take one photo. The AI matches them to your shelf and you confirm with one tap.</p>
-    <div class="bigpick"><label>📷 Take photo<small>One or many empties</small><input type="file" accept="image/*" capture="environment" id="eCam"></label>
-    <label>🖼️ Choose photo<small>From your library</small><input type="file" accept="image/*" id="eLib"></label></div>
-    <div class="status" id="eStatus"></div><div id="eList"></div>
-    <div class="btnrow" id="eRow" style="display:none"><button class="btn red" id="eGo">Empty</button></div>`);
-  const go = async e => {
-    const f = e.target.files[0]; if (!f) return;
-    setStatus('#eStatus', '<span class="spin"></span>Matching to your shelf…');
-    try {
-      const img = await loadImg(f), r = await matchEmpties(scaled(img, 1568, 0.85));
-      const used = new Set();
-      (r.matches || []).forEach(m => {
-        const base = bottles.find(b => b.id === m.id && !b.archived); if (!base) return;
-        const pool = active().filter(b => stackKey(b) === stackKey(base) || (b.name === base.name && b.distillery === base.distillery))
-          .sort((a, c) => (a.status === 'open' ? 0 : 1) - (c.status === 'open' ? 0 : 1) || a.fill - c.fill);
-        for (let k = 0; k < Math.max(1, m.count || 1); k++) { const b = pool.find(x => !used.has(x.id)); if (b) { used.add(b.id); emptyMatches.push({ id: b.id, on: true, seen: m.seen, conf: m.confidence }); } }
-      });
-      const un = (r.unmatched || []).length ? `<div class="hint err">Not on your shelf: ${esc(r.unmatched.join(', '))}</div>` : '';
-      setStatus('#eStatus', emptyMatches.length ? `Found ${emptyMatches.length} bottle${emptyMatches.length > 1 ? 's' : ''} on your shelf.` + un : 'No matches on your shelf.' + un, !emptyMatches.length);
-      renderEmpties();
-    } catch (err) { setStatus('#eStatus', esc(err.message), true); }
-  };
-  $('#eCam').onchange = go; $('#eLib').onchange = go;
+/* Snap-to-act flow: photo a bottle you opened or finished; it is matched to your collection */
+let emptyMatches = [], snapMode = 'empty', snapFile = null;
+const SNAP = {
+  open: { title: 'Opened a bottle', verb: 'Open', done: 'Opened', btn: 'pri' },
+  empty: { title: 'Finished a bottle', verb: 'Empty', done: 'Finished', btn: 'red' }
+};
+function snapStart(mode) {
+  snapMode = mode;
+  const inp = $('#snapCam'); inp.value = ''; inp.click();   // opens the camera straight away
+}
+async function snapRun(file) {
+  const mode = snapMode, M = SNAP[mode]; snapFile = file; emptyMatches = [];
+  if (!S.apiKey) { openSheet(`<h2>${M.title}<button class="x" data-close>×</button></h2><div class="warn">Photo matching needs a Claude API key. <button class="btn pri" data-guide style="margin-top:6px">📖 Set it up</button></div>`); return; }
+  const img = await loadImg(file), big = scaled(img, 1568, 0.85), prev = scaled(img, 480, 0.7);
+  openSheet(`<h2>${M.title}<button class="x" data-close>×</button></h2>
+    <img class="prev" src="${prev}">
+    <div class="status" id="eStatus"><span class="spin"></span>Finding it in your collection…</div><div id="eList"></div>
+    <div class="btnrow" id="eRow" style="display:none"><button class="btn ${M.btn}" id="eGo">${M.verb}</button></div>
+    <div id="eMore"></div>
+    <div class="btnrow"><button class="btn ghost" data-snapagain="${mode}">📷 Retake</button><label class="btn ghost" style="text-align:center">🖼️ From library<input type="file" accept="image/*" id="eLib" hidden></label></div>`);
+  $('#eLib').onchange = e => { const f = e.target.files[0]; if (f) snapRun(f); };
+  try {
+    const r = await matchPhoto(big, mode), used = new Set(), already = [];
+    (r.matches || []).forEach(m => {
+      const base = bottles.find(b => b.id === m.id && !b.archived); if (!base) return;
+      const pool = active().filter(b => sameKey(b) === sameKey(base) && !used.has(b.id));
+      const order = mode === 'open'
+        ? pool.filter(b => b.status === 'sealed')
+        : pool.sort((a, c) => (a.status === 'open' ? 0 : 1) - (c.status === 'open' ? 0 : 1) || a.fill - c.fill);
+      if (mode === 'open' && !order.length) { already.push(base.name); return; }
+      for (let k = 0; k < Math.max(1, m.count || 1) && k < order.length; k++) { used.add(order[k].id); emptyMatches.push({ id: order[k].id, on: true, seen: m.seen, conf: m.confidence }); }
+    });
+    const un = r.unmatched || [];
+    // one confident match and nothing else in the photo: do it immediately (Undo is in the toast)
+    if (emptyMatches.length === 1 && (emptyMatches[0].conf == null || emptyMatches[0].conf >= 0.8) && !un.length && !already.length) {
+      closeSheet(); return mode === 'open' ? openBottles([emptyMatches[0].id]) : emptyBottles([emptyMatches[0].id]);
+    }
+    const notes = [];
+    if (already.length) notes.push(`${already.join(', ')} ${already.length > 1 ? 'are' : 'is'} already open — nothing to change.`);
+    if (un.length) notes.push(`Not in your collection: ${un.join(', ')}.`);
+    setStatus('#eStatus', esc((emptyMatches.length ? `Found ${emptyMatches.length} bottle${emptyMatches.length > 1 ? 's' : ''}. Confirm below.` : (already.length && !un.length ? '' : 'No match in your collection.')) + (notes.length ? ' ' + notes.join(' ') : '')).trim(), !emptyMatches.length && !already.length);
+    if (un.length && mode === 'open') $('#eMore').innerHTML = `<div class="btnrow"><button class="btn" id="eAddNew">＋ Add ${un.length > 1 ? 'them' : 'it'} to my collection as opened</button></div>`;
+    if (un.length && mode === 'empty') $('#eMore').innerHTML = `<div class="hint">If you never added it, there is nothing to remove.</div>`;
+    renderEmpties();
+  } catch (err) { setStatus('#eStatus', esc(err.message), true); }
 }
 function renderEmpties() {
   const n = emptyMatches.filter(m => m.on).length;
   $('#eRow').style.display = emptyMatches.length ? '' : 'none';
-  $('#eGo').textContent = `Empty ${n} bottle${n === 1 ? '' : 's'}`; $('#eGo').disabled = !n;
+  $('#eGo').textContent = `${SNAP[snapMode].verb} ${n} bottle${n === 1 ? '' : 's'}`; $('#eGo').disabled = !n;
   $('#eList').innerHTML = emptyMatches.map((m, i) => {
     const b = bottles.find(x => x.id === m.id);
     return `<div class="card ${m.on ? '' : 'off'}"><div class="cardtop"><input type="checkbox" class="chk" data-eon="${i}" ${m.on ? 'checked' : ''}>
@@ -887,13 +912,14 @@ $('#chips').onclick = e => { const f = e.target.dataset.f; if (f == null) return
 $('#selBtn').onclick = () => { selectMode = !selectMode; selected.clear(); if (selectMode) closedSecs.clear(); render(); };
 $('#toastUndo').onclick = async () => { const f = undoFn; undoFn = null; $('#toast').classList.remove('show'); if (f) await f(); };
 document.addEventListener('click', e => {
-  const t = e.target.closest('#classifyGo,[data-guide],[data-pastekey],[data-gotab],[data-empty],[data-open],[data-detail],[data-rebuy],.sechead,[data-close],[data-q],[data-pedit],[data-alt],#bAdd,#bSnapEmpty,#bCancel,#bOpenSel,#bEmptySel,#bDelSel,[data-sq],#pSave,#eGo');
+  const t = e.target.closest('#classifyGo,[data-guide],[data-pastekey],[data-gotab],[data-empty],[data-open],[data-detail],[data-rebuy],.sechead,[data-close],[data-q],[data-pedit],[data-alt],#bAdd,#bSnapEmpty,#bSnapOpen,[data-snapagain],#eAddNew,#bCancel,#bOpenSel,#bEmptySel,#bDelSel,[data-sq],#pSave,#eGo');
   if (!t) return; const d = t.dataset;
   if (d.sq) { const [id, dv] = d.sq.split('|'), b = bottles.find(x => x.id === id), k = stackKey(b), n = active().filter(x => stackKey(x) === k).length;
     const v = (selected.get(k) || 0) + +dv; v <= 0 ? selected.delete(k) : selected.set(k, Math.min(n, v)); renderShelf(); return renderBar(); }
   if (d.guide !== undefined) return guideSheet();
   if (d.pastekey) { const el = $(d.pastekey); (navigator.clipboard && navigator.clipboard.readText ? navigator.clipboard.readText() : Promise.reject()).then(t => { el.value = t.trim(); el.focus(); }).catch(() => { el.focus(); toast('Long-press the box and tap Paste'); }); return; }
   if (t.id === 'classifyGo') { t.disabled = true; t.innerHTML = '<span class="spin"></span>Sorting…'; classifyStyles().then(() => { renderShelf(); toast('Mash bill styles added'); }).catch(err => { renderShelf(); toast(err.message); }); return; }
+  if (d.snapagain) { closeSheet(); return snapStart(d.snapagain); }
   if (d.gotab) { closeSheet(); tab = d.gotab; return render(); }
   if (d.empty) return emptyBottles([d.empty]);
   if (d.open) return openBottles([d.open]);
@@ -906,13 +932,15 @@ document.addEventListener('click', e => {
   if (d.pedit) { const g = $('#pe' + d.pedit); g.style.display = g.style.display === 'none' ? '' : 'none'; return; }
   switch (t.id) {
     case 'bAdd': return addSheet();
-    case 'bSnapEmpty': return emptiesSheet();
+    case 'bSnapEmpty': return snapStart('empty');
+    case 'bSnapOpen': return snapStart('open');
+    case 'eAddNew': { const f = snapFile; addSheet(); return runPhotos([f], { open: true }); }
     case 'bCancel': selectMode = false; selected.clear(); return render();
     case 'bOpenSel': { const ids = resolveSel('use'); selectMode = false; selected.clear(); return openBottles(ids); }
     case 'bEmptySel': { const ids = resolveSel('use'); selectMode = false; selected.clear(); return emptyBottles(ids); }
     case 'bDelSel': { const ids = resolveSel('del'); selectMode = false; selected.clear(); return deleteBottles(ids); }
     case 'pSave': return savePending();
-    case 'eGo': { const ids = emptyMatches.filter(m => m.on).map(m => m.id); closeSheet(); return emptyBottles(ids); }
+    case 'eGo': { const ids = emptyMatches.filter(m => m.on).map(m => m.id); closeSheet(); return snapMode === 'open' ? openBottles(ids) : emptyBottles(ids); }
   }
 });
 document.addEventListener('change', e => {
